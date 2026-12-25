@@ -69,10 +69,23 @@ Chrome for Testing 159 at /opt/pw-browsers/chromium, driven by the pre-installed
 | Battle playback work per frame | 2 ms |
 | Working out one whole battle | 250 ms |
 
+## Measured on a real computer (25 Dec 2026)
+A gaming laptop with an RTX 5080 (16 GB) and built-in Intel graphics, in Chrome at 1920x1080, with `node tools/measure.mjs`:
+
+| Setting | As played | With the frame limit off (title, plan, battle, garage) | Script time per frame | Own memory estimate |
+|---|---|---|---|---|
+| Shared GPU | 60 in every scene, slowest 1% about 58 | 175, 161, 173, 197 | 1 ms, worst 1.8 | 178 MB |
+| High | 60 in every scene, slowest 1% about 58 | 149, 134, 148, 173 | 1 ms, worst 2.0 | 240 MB |
+
+**Chrome drew the game on the built-in Intel graphics, not on the RTX card.** The RTX card's memory use changed by 4 MB at most, so
+on a laptop like this a model has the whole card. The page opened in about a second. No model was running, so playing while a real
+model thinks is still not measured.
+
 ## Biggest technical risks
 1. **Small models give bad orders.** Mitigation: short briefing listing legal choices, JSON schema, tolerant
    parser, one retry with the exact errors, built-in AI fills what is left.
-2. **Cannot measure real frame rate here.** Mitigation: hard budgets checked by a script, adaptive resolution.
+2. **Cannot measure real frame rate here.** Mitigation: hard budgets checked by a script, adaptive resolution. Since measured on
+   one real laptop, see above.
 3. **Balance.** Mitigation: rotationally symmetric map, hundreds of automatic matches.
 4. **Looks without assets.** Mitigation: baked long shadows, dust, sky and grading carry the image.
 5. **Real models differ from the stand-in.** Mitigation: follow published APIs, fall back when a feature is refused.
