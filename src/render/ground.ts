@@ -3,6 +3,7 @@ import { CELL, GRID, HALF, Terrain, WORLD, fbm, noise } from '../sim/terrain';
 import { terrainFor } from '../sim/map';
 import { air, patch } from './air';
 import { rocksFor } from './rocks';
+import { Rng } from '../sim/rng';
 import type { BakeReply, BakeRequest } from './bake.worker';
 
 /** One small tiling texture carries all fine ground detail: a normal (rg), grit (b) and slow variation (a). */
@@ -43,25 +44,31 @@ uniform float uTrackTexel;
 varying float vSoft;
 varying vec3 vUp;
 vec4 dA; vec4 dB; float gSteep; float gTrack; vec2 gTrackN; float gFade;
-float band(float y) {
-  float b = sin(y * 0.55) * 0.5 + sin(y * 1.31 + 1.7) * 0.3 + sin(y * 3.1 + 0.4) * 0.2;
-  return b;
+float band(float y, float fine) {
+  return sin(y * 0.21) * 0.5 + sin(y * 0.55 + 1.7) * 0.34 + (sin(y * 1.31 + 0.4) * 0.26 + sin(y * 3.1 + 0.4) * 0.16) * fine;
 }
 `;
 
 const GROUND_COLOR = /* glsl */ `
   float gDist = distance(cameraPosition, vWorld);
-  gFade = 1.0 - smoothstep(130.0, 900.0, gDist);
+  gFade = 1.0 - smoothstep(110.0, 620.0, gDist);
   dA = texture2D(uDetail, vWorld.xz / 19.0);
   dB = texture2D(uDetail, vWorld.zx / 143.0 + 0.37);
   vec4 dC = texture2D(uDetail, vWorld.xz / 900.0);
-  gSteep = 1.0 - normalize(vUp).y;
+  vec3 upN = normalize(vUp);
+  gSteep = 1.0 - upN.y;
+  // On steep faces, lay the texture across the face instead of dropping it from above.
+  if (gSteep > 0.05) {
+    float wx = smoothstep(0.35, 0.65, abs(upN.x) / (abs(upN.x) + abs(upN.z)));
+    vec4 face = mix(texture2D(uDetail, vWorld.xy / 23.0), texture2D(uDetail, vWorld.zy / 23.0), wx);
+    dA = mix(dA, face, smoothstep(0.05, 0.16, gSteep));
+  }
   float steep = smoothstep(0.045, 0.16, gSteep + (dB.b - 0.5) * 0.05);
   float vary = dC.a * 0.65 + dB.a * 0.35;
   vec3 dustC = mix(vec3(0.43, 0.195, 0.088), vec3(0.56, 0.30, 0.155), smoothstep(0.3, 0.72, vary));
   vec3 darkC = vec3(0.135, 0.078, 0.058);
-  float strata = band(vWorld.y + (dB.b - 0.5) * 5.0 + dC.b * 9.0);
-  vec3 rockC = mix(vec3(0.21, 0.098, 0.056), vec3(0.55, 0.335, 0.205), smoothstep(-0.45, 0.6, strata));
+  float strata = band(vWorld.y + (dB.b - 0.5) * 7.0 + dC.b * 26.0 + dC.a * 14.0, 1.0 - smoothstep(260.0, 1100.0, gDist));
+  vec3 rockC = mix(vec3(0.21, 0.098, 0.056), vec3(0.55, 0.335, 0.205), smoothstep(-0.7, 0.8, strata));
   // Dark basalt sand gathers in long tongues between the dunes.
   float basalt = smoothstep(0.56, 0.74, dC.b * 0.6 + dB.a * 0.4 + vSoft * 0.12 - steep * 0.3);
   vec3 c = mix(dustC, darkC, basalt * 0.8);
@@ -87,8 +94,8 @@ const GROUND_COLOR = /* glsl */ `
 const GROUND_NORMAL = /* glsl */ `
   {
     vec3 up = normalize(vUp);
-    vec2 tilt = (dA.rg - 0.5) * mix(0.75, 1.5, smoothstep(0.03, 0.15, gSteep)) * mix(0.25, 1.0, gFade);
-    tilt += (dB.rg - 0.5) * 0.9;
+    vec2 tilt = (dA.rg - 0.5) * mix(0.4, 0.85, smoothstep(0.03, 0.15, gSteep)) * mix(0.2, 1.0, gFade);
+    tilt += (dB.rg - 0.5) * mix(0.16, 0.42, gFade);
     // Wind ripples on soft ground.
     float along = vWorld.x * 0.82 + vWorld.z * 0.57 + (dB.b - 0.5) * 26.0 + (dA.a - 0.5) * 3.0;
     float w = 6.2831 / 6.4;
@@ -171,7 +178,8 @@ export class Ground {
       key: 'rock', uniforms: { uDetail: this.uniforms.uDetail }, head: 'uniform sampler2D uDetail;',
       color: `{ vec4 g = texture2D(uDetail, (vWorld.xz + vWorld.y * 0.7) / 7.0); diffuseColor.rgb *= 0.6 + 0.8 * g.b;
         float top = smoothstep(0.2, 0.9, normalize(cross(dFdx(vWorld), dFdy(vWorld))).y);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.235, 0.115), top * 0.55); }`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.235, 0.115), top * 0.6); }`,
+      normal: `{ vec4 g = texture2D(uDetail, (vWorld.xz + vWorld.y * vec2(0.7, -0.6)) / 9.0); vec2 t = (g.rg - 0.5) * 1.1; normal = normalize(normal + (viewMatrix * vec4(t.x, 0.0, t.y, 0.0)).xyz); }`,
     });
     this.worker.onmessage = (e: MessageEvent<BakeReply>) => {
       if (e.data.id !== this.bakeId) return;
@@ -187,6 +195,7 @@ export class Ground {
     // One soft square per wheel mark; a round one for scorches.
     const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const stampMat = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending,
       blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       vertexShader: `varying vec2 vUv; varying vec3 vC; void main(){ vUv = uv; vC = instanceColor; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position,1.0); }`,
@@ -194,7 +203,6 @@ export class Ground {
         float sq = smoothstep(1.0,0.7,p.y) * smoothstep(1.0, 0.8, p.x); float ro = smoothstep(1.0,0.15,length(p));
         gl_FragColor = vec4(vC.r*sq, vC.g*ro, 0.0, 1.0); }`,
     });
-    stampMat.defines = { USE_INSTANCING_COLOR: '' };
     this.stamps = new THREE.InstancedMesh(geo, stampMat, 512);
     this.stamps.setColorAt(0, new THREE.Color());
     this.stamps.frustumCulled = false;
@@ -249,7 +257,7 @@ export class Ground {
   /** The crater wall and the plains beyond it, coarse because they are far away. */
   private buildOuter() {
     const t = this.terrain;
-    const A = 288, R = 26;
+    const A = 224, R = 22;
     const pos: number[] = [], nor: number[] = [], soft: number[] = [], idx: number[] = [];
     for (let r = 0; r <= R; r++) {
       for (let a = 0; a <= A; a++) {
@@ -285,9 +293,9 @@ export class Ground {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
     for (let kind = 0; kind < 3; kind++) {
       for (const big of [false, true]) {
-        const mine = list.filter((r) => r.kind === kind && r.r > 2.6 === big);
+        const mine = list.filter((r) => r.kind === kind && r.r > 4 === big);
         if (!mine.length) continue;
-        const g = rockGeometry(kind + (big ? 3 : 0), big ? 1 : 0);
+        const g = rockGeometry(kind + (big ? 2 : 0), big ? 2 : 0);
         const mesh = new THREE.InstancedMesh(g, this.rockMat, mine.length);
         mine.forEach((r, i) => {
           q.setFromAxisAngle(up, r.turn);
@@ -366,21 +374,27 @@ export class Ground {
   }
 }
 
+/** A wind-cut boulder: a lump, chipped by a handful of flat planes. */
 function rockGeometry(seed: number, detail: number): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(1, detail);
   const p = g.attributes.position as THREE.BufferAttribute;
-  const col = new Float32Array(p.count * 3).fill(1);
   const v = new THREE.Vector3();
+  const rng = new Rng(`rock${seed}`);
+  const cuts = Array.from({ length: detail ? 11 : 4 }, () => {
+    const a = rng.range(0, 6.283), y = rng.range(-0.35, 0.95), r = Math.sqrt(1 - y * y);
+    return { n: new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r), d: rng.range(0.58, 0.86) };
+  });
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
-    const k = 1 + 0.42 * noise(v.x * 1.7 + seed * 9, v.y * 1.7 + v.z * 2.1, 40 + seed);
-    v.multiplyScalar(k);
-    // Wind-cut facets: flatten one side.
-    const cut = v.x * 0.8 + v.y * 0.3 - 0.62;
-    if (cut > 0) v.x -= cut * 0.8;
+    v.multiplyScalar(1 + 0.24 * noise(v.x * 1.7 + seed * 9, v.y * 1.7 + v.z * 2.1, 40 + seed));
+    for (const c of cuts) {
+      const over = v.dot(c.n) - c.d;
+      if (over > 0) v.addScaledVector(c.n, -over * 0.93);
+    }
+    if (detail) v.multiplyScalar(1 + 0.05 * noise(v.x * 6 + seed, v.y * 6 + v.z * 5, 70 + seed));
     p.setXYZ(i, v.x, v.y, v.z);
   }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.count * 3).fill(1), 3));
   g.deleteAttribute('uv');
   g.computeVertexNormals();
   return g;

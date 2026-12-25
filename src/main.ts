@@ -1,0 +1,539 @@
+import './style.css';
+import * as THREE from 'three';
+import { Stage, Quality } from './render/stage';
+import { Battlefield, RibbonSpec, SIDE_HEX, UnitState } from './render/battlefield';
+import { Rig } from './render/rig';
+import { Director } from './render/director';
+import { air } from './render/air';
+import { MatchState, Orders, Side, TurnReport, Verb, VERBS } from './sim/types';
+import { HQ, SITES, isSite, nearestSite, site } from './sim/map';
+import { READ_RADIUS, climbOf, parkingSpot, visionAt } from './sim/battle';
+import { findPath, driveTime, Point } from './sim/path';
+import { PACE } from './sim/battle';
+import { specOf } from './sim/vehicle';
+import { Difficulty, createMatch, emptyOrders, resolveTurn, rovers, viewFor } from './sim/game';
+import { HANDICAP, builtInPlan } from './game/commander';
+import { recall, saveSettings, settings, store } from './game/settings';
+import { Hud, renderTop, siteTip } from './ui/hud';
+import { Tags } from './ui/tags';
+import { BattleView } from './ui/battleview';
+import { endSheet, helpSheet, menuSheet, reportSheet, titleScreen } from './ui/sheets';
+import { h, initTips, n0 } from './ui/dom';
+
+type Phase = 'title' | 'plan' | 'battle' | 'report' | 'end';
+interface Saved { v: 1; match: MatchState; difficulty: Difficulty; orders: Orders; history: SavedReport[] }
+/** History without the bulky recordings. */
+type SavedReport = Omit<TurnReport, 'battle'> & { battle?: TurnReport['battle'] };
+interface EnemyPlan { orders: Orders }
+
+const SAVE = 'redline.match';
+const TITLE_SEED = 'opening';
+const root = document.getElementById('ui')!;
+
+class App {
+  readonly stage: Stage;
+  readonly field: Battlefield;
+  readonly rig: Rig;
+  readonly tags: Tags;
+  readonly director: Director;
+  private hud: Hud;
+  phase: Phase = 'title';
+  match!: MatchState;
+  difficulty: Difficulty = settings.difficulty;
+  orders: Orders = emptyOrders();
+  selected: string | null = null;
+  verb: Verb = 'move';
+  readMode = false;
+  auto = true;
+  private hover: string | null = null;
+  private history: TurnReport[] = [];
+  private report: TurnReport | null = null;
+  private ownersBefore: Record<string, Side | null> = {};
+  private battleView: BattleView | null = null;
+  private enemy: Promise<EnemyPlan> | null = null;
+  private enemyReady = false;
+  private overlay: HTMLElement | null = null;
+  private paths = new Map<string, { path: Point[]; time: number }>();
+  private sightOn = false;
+  private statsBox = h('div', { class: 'stats' });
+  private last = performance.now();
+  private lastDraw = 0;
+  frames = 0;
+
+  constructor() {
+    initTips();
+    const canvas = document.getElementById('view') as HTMLCanvasElement;
+    this.stage = new Stage(canvas, settings.quality);
+    this.field = new Battlefield(this.stage);
+    this.rig = new Rig(this.stage.camera, canvas, (x, z) => this.field.ground.terrain?.at(x, z) ?? 0);
+    this.tags = new Tags(this.field);
+    this.director = new Director(this.field, this.rig);
+    this.hud = new Hud(this as never);
+    this.tags.onSite = (id) => this.clickSite(id);
+    this.tags.onUnit = (id) => this.clickUnit(id);
+    this.tags.onHover = (id) => {
+      this.hover = id;
+      if (this.phase === 'plan') this.drawOrders();
+    };
+    this.rig.onUserMove = () => {
+      if (this.phase === 'battle' && this.auto) this.setAuto(false);
+    };
+    this.field.onEvent = (e) => this.battleView?.say(e);
+    this.field.onEnd = () => {
+      if (this.phase === 'battle') setTimeout(() => this.phase === 'battle' && this.showReport(), 900);
+    };
+    canvas.addEventListener('pointerup', (e) => this.clickGround(e));
+    window.addEventListener('resize', () => this.stage.resize());
+    window.addEventListener('keydown', (e) => this.key(e));
+    document.addEventListener('visibilitychange', () => (this.last = performance.now()));
+    this.title();
+    requestAnimationFrame((t) => this.frame(t));
+  }
+
+  // ---------------------------------------------------------------- screens
+
+  private clearUi(): void {
+    root.replaceChildren();
+    if (settings.showStats) root.append(this.statsBox);
+    this.overlay = null;
+    this.battleView = null;
+  }
+
+  private sunFor(turn: number, dust: number): void {
+    // Late afternoon in the northeast, a touch lower each sol, so shadows stay long.
+    this.stage.setSun(-0.74 + (turn - 1) * 0.035, 0.235 - (turn - 1) * 0.004, dust);
+    void this.field.ground.bake();
+  }
+
+  title(): void {
+    this.phase = 'title';
+    this.match = createMatch({ seed: TITLE_SEED });
+    this.field.load(this.match);
+    this.field.setRibbons([]);
+    this.field.setRings([]);
+    this.field.ground.showSight(null);
+    this.sunFor(1, 0.12);
+    this.tags.hidden = true;
+    const u = rovers(this.match, 0)[0];
+    this.rig.enabled = false;
+    this.rig.go({ x: u.x - 8, z: u.z - 22, yaw: 2.5, pitch: 0.1, dist: 86 }, true);
+    this.clearUi();
+    const saved = recall<Saved>(SAVE);
+    root.append(...titleScreen({
+      canContinue: saved?.v === 1 && saved.match.winner === null ? `Continue, sol ${saved.match.turn}` : null,
+      start: () => this.newMatch(), resume: () => this.resume(), help: () => this.openHelp(), quality: (q) => this.setQuality(q), extras: [], options: [],
+    }));
+  }
+
+  setQuality(q: Quality): void {
+    saveSettings({ quality: q });
+    // Rock counts and shadow sizes are fixed at start-up, so High takes full effect after a reload.
+    this.stage.setQuality(q);
+  }
+
+  newMatch(seed = Math.random().toString(36).slice(2, 9)): void {
+    this.difficulty = settings.difficulty;
+    this.match = createMatch({ seed, handicap: [1, HANDICAP[this.difficulty]] });
+    this.history = [];
+    this.orders = emptyOrders();
+    this.field.load(this.match);
+    this.planPhase(true);
+  }
+
+  private resume(): void {
+    const s = recall<Saved>(SAVE);
+    if (!s) return this.newMatch();
+    this.match = s.match;
+    this.difficulty = s.difficulty;
+    this.orders = s.orders;
+    this.history = s.history as TurnReport[];
+    this.field.load(this.match);
+    this.planPhase(true);
+  }
+
+  private save(): void {
+    const slim = this.history.map(({ battle: _drop, ...r }) => r);
+    store(SAVE, this.match.winner === null ? ({ v: 1, match: this.match, difficulty: this.difficulty, orders: this.orders, history: slim } satisfies Saved) : null);
+  }
+
+  private planPhase(first = false): void {
+    this.phase = 'plan';
+    this.paths.clear();
+    this.field.showState(this.match, 0);
+    this.sunFor(this.match.turn, this.match.dust[this.match.turn - 1] ?? 0);
+    this.tags.hidden = false;
+    this.rig.enabled = true;
+    this.clearUi();
+    this.keepSensibleOrders();
+    const mine = rovers(this.match, 0);
+    if (!mine.some((u) => u.id === this.selected)) this.selected = mine[0]?.id ?? null;
+    this.verb = 'move';
+    this.readMode = false;
+    if (first) this.rig.go({ x: -150, z: 118, yaw: 2.36, pitch: 0.8, dist: 960 }, true);
+    else this.rig.go({ pitch: Math.max(0.5, this.rig.view.pitch), dist: Math.max(480, this.rig.view.dist) });
+    this.save();
+    this.enemyReady = false;
+    const turn = this.match.turn, match = this.match;
+    this.enemy = this.askEnemy().then((p) => {
+      if (this.match === match && match.turn === turn) {
+        this.enemyReady = true;
+        if (this.phase === 'plan') this.hud.refreshCommit();
+      }
+      return p;
+    });
+    this.hud = new Hud(this as never);
+    this.hud.mount(root);
+    this.drawOrders();
+  }
+
+  private async askEnemy(): Promise<EnemyPlan> {
+    const plan = await builtInPlan(viewFor(this.match, 1), this.difficulty);
+    return { orders: plan.orders };
+  }
+
+  /** Rovers still on their way keep going. Everyone else waits for a new order. */
+  private keepSensibleOrders(): void {
+    const old = this.orders;
+    this.orders = { ...emptyOrders(), power: { ...old.power }, ascent: old.ascent, build: old.build };
+    for (const u of rovers(this.match, 0)) {
+      const o = old.units[u.id];
+      if (!o || o.do === 'hold' || !o.to) continue;
+      const s = site(o.to);
+      if (Math.hypot(s.x - u.x, s.z - u.z) < 70) continue;
+      if (o.do === 'raid' && this.match.sites[o.to].owner !== 1) continue;
+      this.orders.units[u.id] = { ...o };
+    }
+  }
+
+  // ---------------------------------------------------------------- giving orders
+
+  private route(id: string): { path: Point[]; time: number } | null {
+    const o = this.orders.units[id];
+    const u = this.match.units.find((x) => x.id === id);
+    if (!u || !o || o.do === 'hold' || !o.to) return null;
+    const key = `${id}:${o.do}:${o.to}`;
+    let r = this.paths.get(key);
+    if (!r) {
+      const s = site(o.to), T = this.field.ground.terrain, climb = climbOf(specOf(u.design));
+      const [px, pz] = parkingSpot(s, 0, 0);
+      const known = Object.values(this.match.sides[0].intel).filter((i) => i.turn >= this.match.turn - 1);
+      const path = findPath(T, u.x, u.z, px, pz, { climb, hide: o.do === 'sneak' ? 3 : o.do === 'raid' ? 1.2 : 0, avoid: known });
+      r = { path, time: driveTime(T, path, u.x, u.z, PACE[o.do], climb) };
+      this.paths.set(key, r);
+    }
+    return r;
+  }
+  eta(id: string): number | null {
+    return this.route(id)?.time ?? null;
+  }
+
+  select(id: string | null, look = false): void {
+    this.selected = id;
+    this.readMode = false;
+    const u = this.match.units.find((x) => x.id === id);
+    const o = id ? this.orders.units[id] : undefined;
+    this.verb = o ? o.do : 'move';
+    if (u && look) this.rig.go({ x: u.x, z: u.z, dist: Math.min(this.rig.view.dist, 420) });
+    this.changed();
+  }
+  setVerb(v: Verb): void {
+    if (!this.selected) return;
+    this.verb = v;
+    this.readMode = false;
+    const o = this.orders.units[this.selected];
+    if (v === 'hold') this.orders.units[this.selected] = { do: 'hold', to: null };
+    else if (o?.to && (v !== 'raid' || this.match.sites[o.to].owner === 1)) this.orders.units[this.selected] = { do: v, to: o.to };
+    this.changed();
+  }
+  toggleRead(): void {
+    this.readMode = !this.readMode;
+    this.changed();
+  }
+  changed(): void {
+    this.hud.refresh();
+    this.drawOrders();
+  }
+  menu(): void {
+    this.openMenu();
+  }
+  enemyLine(): string {
+    return this.enemyReady ? 'Karst has sealed its orders' : 'Karst is planning';
+  }
+
+  private clickSite(id: string): void {
+    if (this.phase !== 'plan' || this.overlay) return;
+    if (this.readMode) {
+      this.orders.read = this.orders.read === id ? null : id;
+      this.readMode = false;
+      return this.changed();
+    }
+    if (!this.selected) return;
+    let v = this.verb === 'hold' ? 'move' : this.verb;
+    if (v === 'raid' && (this.match.sites[id].owner !== 1 || id === HQ[1])) v = 'move';
+    this.verb = v;
+    this.orders.units[this.selected] = { do: v, to: id };
+    this.changed();
+  }
+  private clickUnit(id: string): void {
+    if (this.phase === 'plan') {
+      const u = this.match.units.find((x) => x.id === id);
+      if (u && u.side === 0 && !u.fixed) this.select(id);
+      else if (u) this.clickSite(nearestSite(u.x, u.z).site.id);
+    } else if (this.phase === 'battle') {
+      this.setAuto(false);
+      this.follow = id;
+    }
+  }
+  private follow: string | null = null;
+
+  private ray = new THREE.Raycaster();
+  private clickGround(e: PointerEvent): void {
+    if (this.phase !== 'plan' || this.rig.moved > 6 || e.button !== 0 || this.overlay) return;
+    this.ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), this.stage.camera);
+    // March the ray over the height field: cheaper than testing 130,000 triangles.
+    const T = this.field.ground.terrain, p = this.ray.ray.origin.clone(), d = this.ray.ray.direction;
+    for (let i = 0; i < 900; i++) {
+      p.addScaledVector(d, 4);
+      if (Math.abs(p.x) < 800 && Math.abs(p.z) < 800 && p.y < T.at(p.x, p.z)) {
+        const u = rovers(this.match, 0).map((x) => ({ x, d: Math.hypot(x.x - p.x, x.z - p.z) })).sort((a, b) => a.d - b.d)[0];
+        if (u && u.d < 14) return this.select(u.x.id);
+        const n = nearestSite(p.x, p.z);
+        if (n.dist < 75) this.clickSite(n.site.id);
+        return;
+      }
+    }
+  }
+
+  private drawOrders(): void {
+    if (this.phase !== 'plan') return;
+    const lines: RibbonSpec[] = this.field.supplyRibbons(this.match);
+    for (const u of rovers(this.match, 0)) {
+      const r = this.route(u.id);
+      if (!r) continue;
+      const on = u.id === this.selected;
+      lines.push({ points: [[u.x, u.z], ...r.path], color: SIDE_HEX[0], width: on ? 3 : 2, dash: this.orders.units[u.id].do === 'sneak' ? 9 : 22, arrow: true, alpha: on ? 0.95 : 0.6 });
+    }
+    this.field.setRibbons(lines);
+    const rings: Parameters<Battlefield['setRings']>[0] = [];
+    const sel = this.match.units.find((x) => x.id === this.selected);
+    if (sel) rings.push({ x: sel.x, z: sel.z, r: 13, color: SIDE_HEX[0], alpha: 0.95 });
+    if (this.orders.read) {
+      const s = site(this.orders.read);
+      rings.push({ x: s.x, z: s.z, r: 62, color: SIDE_HEX[1], alpha: 0.9, width: 2 }, { x: s.x, z: s.z, r: READ_RADIUS, color: SIDE_HEX[1], alpha: 0.4, dash: 20 });
+    }
+    if (this.hover && isSite(this.hover)) {
+      const s = site(this.hover);
+      rings.push({ x: s.x, z: s.z, r: 58, color: 0xf2eadf, alpha: 0.7 });
+    }
+    this.field.setRings(rings);
+    for (const s of SITES) {
+      this.tags.setNote(s.id, this.match.sites[s.id].wrecked > 0 ? 'sabotaged' : '');
+      this.tags.setTip(s.id, siteTip(this.match, s.id));
+    }
+    this.showSight();
+  }
+
+  private showSight(): void {
+    const u = this.match.units.find((x) => x.id === this.selected);
+    if (!this.sightOn || !u || this.phase !== 'plan') return this.field.ground.showSight(null);
+    this.field.ground.showSight({ x: u.x, z: u.z, eye: 5, range: visionAt(this.match.dust[this.match.turn - 1] ?? 0) });
+  }
+
+  // ---------------------------------------------------------------- playing it out
+
+  private busy = false;
+  async execute(): Promise<void> {
+    if (this.phase !== 'plan' || this.busy || !this.enemy) return;
+    this.busy = true;
+    try {
+      const plan = await this.enemy;
+      if (this.phase !== 'plan') return;
+      this.ownersBefore = Object.fromEntries(Object.entries(this.match.sites).map(([k, v]) => [k, v.owner]));
+      this.report = resolveTurn(this.match, [this.orders, plan.orders]);
+      this.history.push(this.report);
+      this.save();
+      this.startBattle();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private startBattle(): void {
+    this.phase = 'battle';
+    this.clearUi();
+    this.field.setRibbons([]);
+    this.field.setRings([]);
+    this.field.ground.showSight(null);
+    this.rig.enabled = true;
+    this.auto = true;
+    this.follow = null;
+    this.director.reset();
+    this.field.startBattle(this.report!, this.ownersBefore);
+    const top = h('header', { class: 'top' });
+    renderTop(top, { ...this.match, turn: this.report!.turn, sides: this.match.sides.map((s, i) => ({ ...s, claim: s.claim - this.report!.claimGain[i] })) as MatchState['sides'] }, () => this.openMenu());
+    root.append(top);
+    this.battleView = new BattleView({
+      field: this.field, auto: true, setAuto: (on) => this.setAuto(on), finish: () => this.showReport(), watched: () => this.watched(),
+    });
+    this.battleView.mount(root);
+  }
+  private watched(): UnitState | null {
+    const id = this.auto ? this.director.watching : this.follow ?? this.director.watching;
+    const u = id ? this.field.units.get(id) : null;
+    return u && u.hp > 0 && this.field.isVisible(u) ? u : null;
+  }
+  setAuto(on: boolean): void {
+    this.auto = on;
+    if (on) {
+      this.director.reset();
+      this.follow = null;
+    }
+    if (this.battleView) {
+      (this.battleView as unknown as { host: { auto: boolean } }).host.auto = on;
+      this.battleView.refresh();
+    }
+  }
+
+  private showReport(): void {
+    if (this.phase !== 'battle') return;
+    this.phase = 'report';
+    this.field.playing = false;
+    this.clearUi();
+    this.field.seek(this.report!.battle.duration);
+    this.field.keepWrecks();
+    this.tags.hidden = true;
+    const top = h('header', { class: 'top' });
+    renderTop(top, this.match, () => this.openMenu());
+    root.append(top, reportSheet(this.match, this.report!, {
+      next: () => (this.match.winner !== null ? this.showEnd() : this.planPhase()),
+      again: () => this.replay(),
+    }));
+    this.focusFirst();
+  }
+  private replay(): void {
+    this.tags.hidden = false;
+    this.startBattle();
+  }
+  private showEnd(): void {
+    this.phase = 'end';
+    this.clearUi();
+    this.tags.hidden = true;
+    const w = this.match.winner;
+    if (this.match.reason === 'ascent' && w !== 'draw' && w !== null) {
+      const hq = site(HQ[w]);
+      this.field.startLaunch(w);
+      this.rig.go({ x: hq.x, z: hq.z, dist: 260, pitch: 0.16, yaw: 2.4 }, true);
+    }
+    root.append(endSheet(this.match, this.history, { fresh: () => this.newMatch(), title: () => this.title(), again: () => this.replay() }));
+    this.focusFirst();
+  }
+  private focusFirst(): void {
+    root.querySelector<HTMLElement>('.sheet .btn.go')?.focus({ preventScroll: true });
+  }
+
+  // ---------------------------------------------------------------- overlays and keys
+
+  private open(el: HTMLElement): void {
+    this.overlay?.remove();
+    this.overlay = el;
+    root.append(el);
+    el.querySelector<HTMLElement>('.btn.go')?.focus({ preventScroll: true });
+  }
+  private close = (): void => {
+    this.overlay?.remove();
+    this.overlay = null;
+    if (settings.showStats) root.append(this.statsBox);
+    else this.statsBox.remove();
+  };
+  private openHelp(): void {
+    this.open(helpSheet(this.close));
+  }
+  private openMenu(): void {
+    this.field.playing = false;
+    this.open(menuSheet({ close: this.close, quit: () => this.title(), help: () => this.openHelp(), quality: (q) => this.setQuality(q) }));
+  }
+
+  private key(e: KeyboardEvent): void {
+    if ((e.target as HTMLElement)?.closest?.('input,select,textarea') && e.key !== 'Escape') return;
+    if (e.key === 'Escape') {
+      if (this.overlay) this.close();
+      else if (this.readMode) this.toggleRead();
+      else if (this.phase !== 'title') this.openMenu();
+      return;
+    }
+    if (this.overlay || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.phase === 'plan') {
+      const list = rovers(this.match, 0);
+      const f = /^F([1-7])$/.exec(e.key);
+      if (e.key === 'Tab' && !(e.target as HTMLElement)?.closest?.('button')) {
+        const i = list.findIndex((u) => u.id === this.selected);
+        this.select(list[(i + (e.shiftKey ? list.length - 1 : 1)) % list.length]?.id ?? null, true);
+      } else if (f && list[+f[1] - 1]) this.select(list[+f[1] - 1].id, true);
+      else if (/^[1-5]$/.test(e.key)) this.setVerb(VERBS[+e.key - 1]);
+      else if (e.key === 'r') this.toggleRead();
+      else if (e.key === 'v') {
+        this.sightOn = !this.sightOn;
+        this.showSight();
+      } else if (e.key === 'Enter' && !(e.target as HTMLElement)?.closest?.('button')) void this.execute();
+      else return;
+      e.preventDefault();
+    } else if (this.phase === 'battle' && e.key === ' ') {
+      e.preventDefault();
+      this.battleView?.toggle();
+    }
+  }
+
+  // ---------------------------------------------------------------- the loop
+
+  /** Frames per second to aim for. Drops while a local model needs the graphics card. */
+  private targetFps(): number {
+    if (document.hidden) return 1;
+    return this.stage.settings.fps;
+  }
+
+  private frame(now: number): void {
+    requestAnimationFrame((t) => this.frame(t));
+    const fps = this.targetFps();
+    if (now - this.lastDraw < 1000 / fps - 3) return;
+    const gap = now - this.last;
+    this.last = this.lastDraw = now;
+    const dt = Math.min(0.25, Math.max(0, gap / 1000));
+    this.step(dt);
+    if (fps >= 60 && gap < 400) this.stage.adapt(gap);
+  }
+
+  step(dt: number): void {
+    if (this.phase === 'title') this.rig.go({ yaw: this.rig.view.yaw + dt * 0.006 });
+    if (this.phase === 'battle') {
+      if (this.auto) this.director.update(this.field.playing ? dt * this.field.speed : 0);
+      else if (this.follow) {
+        const u = this.field.units.get(this.follow);
+        if (u) this.rig.go({ x: u.x, z: u.z });
+      }
+    }
+    this.field.update(dt);
+    this.rig.update(dt);
+    this.stage.sky.position.copy(this.stage.camera.position);
+    this.stage.aimShadow(this.rig.target, Math.max(60, Math.min(420, this.rig.dist * 0.75)));
+    this.stage.camera.updateMatrixWorld();
+    this.tags.update(this.stage.camera, this.phase === 'plan' ? this.selected : null, this.hover, this.ghosts());
+    this.battleView?.update();
+    this.stage.render();
+    this.frames++;
+    if (settings.showStats) {
+      const m = this.stage.memory(), s = this.stage.stats;
+      this.statsBox.textContent = `video memory  ~${n0(m.total)} MB\ntriangles     ${n0(s.triangles)}\ndraw calls    ${s.calls}\nresolution    ${Math.round(this.stage.scale * 100)}%\nframe         ${s.ms.toFixed(1)} ms`;
+    }
+  }
+  private none = new Set<string>();
+  private ghosts(): Set<string> {
+    if (this.phase !== 'plan') return this.none;
+    const g = new Set<string>();
+    for (const i of Object.values(this.match.sides[0].intel)) if (i.turn < this.match.turn - 1) g.add(i.id);
+    return g;
+  }
+}
+
+declare global { interface Window { redline: App } }
+window.redline = new App();
+void air;

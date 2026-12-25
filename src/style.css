@@ -107,20 +107,23 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 18px; background: va
 .read:hover { border-color: var(--line2); }
 .read[aria-pressed="true"] { border-color: var(--them); }
 .read b { font-family: var(--head); font-size: 16px; }
-.commit .go { font-size: 19px; padding: 13px; }
+.commit .go { font-size: 20px; padding: 10px; line-height: 1.2; }
+.commit .go small { display: block; font: 13px var(--body); opacity: 0.75; }
 
 /* ---- tags in the world */
-.tag { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; pointer-events: auto; cursor: pointer; font-family: var(--head); text-shadow: 0 1px 2px #000, 0 0 5px rgba(0, 0, 0, 0.75); font-size: 14px; }
-.tag .in { transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; padding: 3px 7px; }
+.tag { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform; pointer-events: auto; cursor: pointer; font-family: var(--head); font-size: 14px; }
+.tag .in { transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; }
+.tag .nm, .tag.unit .in { background: rgba(20, 13, 10, 0.78); border-radius: 2px; padding: 2px 7px 3px; }
 .tag.site .nm { display: flex; gap: 5px; align-items: center; font-size: 15px; }
-.tag.site .in::after { content: ""; width: 1px; height: 12px; background: currentColor; opacity: 0.6; margin-top: 2px; }
-.tag.site small { font-family: var(--body); color: var(--ink); font-size: 12px; opacity: 0.85; }
-.tag.site.hover .in { background: rgba(18, 12, 9, 0.75); border-radius: 3px; }
+.tag.site .in::after { content: ""; width: 1px; height: 14px; background: currentColor; opacity: 0.8; }
+.tag.n0 .nm { box-shadow: inset 0 -2px var(--us); } .tag.n1 .nm { box-shadow: inset 0 -2px var(--them); }
+.tag.site small:not(:empty) { font-family: var(--body); color: #1b120d; background: var(--warn); font-size: 12px; padding: 0 6px; }
+.tag.site.hover .nm { background: var(--ink); color: #1b120d; }
 .tag.n0 { color: var(--us); } .tag.n1 { color: var(--them); } .tag.nn { color: #e3d6c5; }
 .tag.unit { font-size: 13px; }
 .tag.unit .hp { width: 34px; height: 3px; background: rgba(0, 0, 0, 0.7); margin-top: 2px; }
 .tag.unit .hp i { display: block; height: 100%; background: currentColor; }
-.tag.unit.sel .in { border: 1px solid var(--us); border-radius: 3px; background: rgba(18, 12, 9, 0.7); }
+.tag.unit.sel .in { background: var(--us); color: #10181c; }
 .tag.ghost { opacity: 0.62; }
 
 /* ---- battle */

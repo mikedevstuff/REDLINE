@@ -33,6 +33,11 @@ export class Tags {
     if (n.textContent !== text) n.textContent = text;
   }
 
+  setTip(id: string, html: string): void {
+    const el = this.sites.get(id)!.el;
+    if (el.dataset.tip !== html) el.dataset.tip = html;
+  }
+
   update(camera: THREE.PerspectiveCamera, selected: string | null, hover: string | null, ghosts: Set<string>): void {
     this.root.style.display = this.hidden ? 'none' : '';
     if (this.hidden) return;
@@ -54,7 +59,7 @@ export class Tags {
       const o = this.field.owners[s.id];
       const cls = `tag site ${o === 0 ? 'n0' : o === 1 ? 'n1' : 'nn'}${hover === s.id ? ' hover' : ''}`;
       if (t.el.className !== cls) t.el.className = cls;
-      place(t.el, s.x, T.at(s.x, s.z) + (s.kind === 'relay' ? 42 : 30), s.z, 2600);
+      place(t.el, s.x, T.at(s.x, s.z) + (s.kind === 'relay' ? 40 : 28), s.z, 2600);
     }
     const seen = new Set<string>();
     for (const u of this.field.units.values()) {
@@ -73,7 +78,7 @@ export class Tags {
       t.hp.style.width = `${Math.round((u.hp / u.maxHp) * 100)}%`;
       const cls = `tag unit n${u.side}${selected === u.id ? ' sel' : ''}${ghosts.has(u.id) ? ' ghost' : ''}`;
       if (t.el.className !== cls) t.el.className = cls;
-      place(t.el, u.x, T.at(u.x, u.z) + 4.2 * ROVER_SCALE, u.z, 1700);
+      place(t.el, u.x, T.at(u.x, u.z) + 3.3 * ROVER_SCALE, u.z, 1700);
     }
     for (const [id, t] of this.units) if (!seen.has(id)) {
       t.el.remove();

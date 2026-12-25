@@ -37,12 +37,23 @@ export function litMaterial(uniforms: { uHeat: { value: number }; uLamp: { value
   });
 }
 
+const GHOST_WHEEL = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+const PLAIN_WHEEL = patch(new THREE.MeshLambertMaterial({ color: 0x3a3532 }), { key: 'plain' });
+const UNDER_GEO = new THREE.PlaneGeometry(5.6, 4).rotateX(-Math.PI / 2);
+const UNDER_MAT = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -30,
+  vertexShader: 'varying vec2 vP; void main(){ vP = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'varying vec2 vP; void main(){ vec2 q = vP * vP; float a = (1.0 - smoothstep(0.25, 1.0, sqrt(q.x * q.x + q.y * q.y))) * 0.72; gl_FragColor = vec4(0.03, 0.014, 0.012, a); }',
+});
+
 /** One rover on the battlefield: hull, turret and six turning wheels. */
 class RoverView {
   readonly group = new THREE.Group();
   readonly body: THREE.Mesh;
   readonly turret: THREE.Mesh;
   readonly wheels: THREE.InstancedMesh;
+  /** Plain wheels: they throw the shadow, and stand in for the detailed ones from far away. */
+  readonly simple: THREE.InstancedMesh;
   readonly heat = { uHeat: { value: 0 }, uLamp: { value: 3.2 } };
   readonly model: RoverModel;
   private roll = [0, 0, 0, 0, 0, 0];
@@ -58,14 +69,24 @@ class RoverView {
     this.turret = new THREE.Mesh(merge(model, (n) => n === 'turret'), mat);
     this.turret.position.set(...model.turretAt);
     this.wheels = new THREE.InstancedMesh(model.wheel, mat, 6);
-    this.wheels.frustumCulled = false;
-    for (const m of [this.body, this.turret, this.wheels]) {
-      m.castShadow = m.receiveShadow = true;
+    const drum = new THREE.CylinderGeometry(design.tireR, design.tireR, design.tireW, 12).rotateX(Math.PI / 2);
+    this.simple = new THREE.InstancedMesh(drum, GHOST_WHEEL, 6);
+    this.simple.instanceMatrix = this.wheels.instanceMatrix;
+    this.wheels.frustumCulled = this.simple.frustumCulled = false;
+    for (const m of [this.body, this.turret, this.wheels, this.simple]) {
+      m.castShadow = m !== this.wheels;
+      m.receiveShadow = true;
       this.group.add(m);
     }
+    // Soft contact shade, so a rover sits on the ground even where the sun does not reach.
+    const under = new THREE.Mesh(UNDER_GEO, UNDER_MAT);
+    under.position.y = 0.12;
+    under.renderOrder = 1;
+    under.visible = !fixed;
+    this.group.add(under);
     this.group.scale.setScalar(fixed ? 2.8 : ROVER_SCALE);
     if (fixed) {
-      this.wheels.visible = false;
+      this.wheels.visible = this.simple.visible = false;
       this.body.visible = false;
     }
   }
@@ -105,7 +126,15 @@ class RoverView {
     const limit = u.design.drive === 'methane' ? 500 : 348, cool = u.design.drive === 'methane' ? 400 : 305;
     this.heat.uHeat.value = Math.max(0, Math.min(1.15, (u.tempK - cool) / (limit - cool)));
   }
+  detail(camera: THREE.Camera): void {
+    if (this.fixed) return;
+    const far = camera.position.distanceTo(this.group.position) > 270;
+    this.wheels.visible = !far;
+    this.simple.material = far ? PLAIN_WHEEL : GHOST_WHEEL;
+  }
   dispose() {
+    this.simple.geometry.dispose();
+    this.simple.dispose();
     (this.body.material as THREE.Material).dispose();
     this.wheels.dispose();
   }
@@ -302,6 +331,7 @@ export class Battlefield {
   startBattle(report: TurnReport, ownersBefore: Record<string, Side | null>): void {
     this.battle = report.battle;
     this.ownersBefore = { ...ownersBefore };
+    this.tracked = 0;
     this.seek(0);
     this.playing = true;
   }
@@ -328,8 +358,44 @@ export class Battlefield {
       }
     }
     this.setOwners(owners);
-    this.sample();
     this.syncViews();
+    this.trackTo(this.time);
+    this.sample();
+  }
+
+  /** Presses in every track up to `t`, so skipping ahead still leaves the marks. */
+  private trackTo(t: number): void {
+    const b = this.battle!;
+    const n = b.unitIds.length, F = b.frames;
+    const end = Math.min(b.frameCount - 1, Math.floor(t / FRAME_DT));
+    let used = 0;
+    for (let f = Math.max(1, this.tracked + 1); f <= end; f++) {
+      b.unitIds.forEach((id, k) => {
+        const p = (f * n + k) * FRAME_SIZE, o = p - n * FRAME_SIZE;
+        const s = this.units.get(id);
+        if (!s || s.fixed || F[p + FRAME.hp] <= 0) return;
+        const x0 = F[o + FRAME.x], z0 = F[o + FRAME.z], x1 = F[p + FRAME.x], z1 = F[p + FRAME.z];
+        const d = Math.hypot(x1 - x0, z1 - z0);
+        if (d < 0.1) return;
+        const a = Math.atan2(z1 - z0, x1 - x0);
+        this.trackMark((x0 + x1) / 2, (z0 + z1) / 2, a, d + 0.8, s, F[p + FRAME.slip]);
+        used += 2;
+      });
+      if (used > 440) {
+        this.ground.flushStamps(this.stage.renderer);
+        used = 0;
+      }
+    }
+    this.ground.flushStamps(this.stage.renderer);
+    this.tracked = Math.max(this.tracked, end);
+  }
+  private tracked = 0;
+  private trackMark(x: number, z: number, heading: number, len: number, u: UnitState, slip: number): void {
+    const hx = Math.cos(heading), hz = Math.sin(heading), hub = this.views.get(u.id)?.model.hubs[0][2] ?? 1;
+    for (const s of [1, -1]) {
+      const off = s * Math.abs(hub) * ROVER_SCALE;
+      this.ground.stamp(x - hz * off, z + hx * off, heading, len, Math.max(1.3, u.design.tireW * ROVER_SCALE * 1.7), 0.62 + 0.38 * Math.min(1, slip * 3));
+    }
   }
 
   private sample(): void {
@@ -453,13 +519,10 @@ export class Battlefield {
       if (!v) continue;
       v.group.visible = this.isVisible(u);
       v.place(u, this.ground, step, this.battle ? this.time : 0);
+      v.detail(this.stage.camera);
       if (step > 0 && u.speed > 0.6 && u.hp > 0 && !u.fixed) {
         const hx = Math.cos(u.heading), hz = Math.sin(u.heading);
-        const len = Math.max(1.6, u.speed * step + 1.1);
-        for (const s of [1, -1]) {
-          const off = s * v.model.hubs[0][2] * ROVER_SCALE;
-          this.ground.stamp(u.x - hx * 3 - hz * off, u.z - hz * 3 + hx * off, u.heading, len, Math.max(1.2, u.design.tireW * ROVER_SCALE * 1.5), 0.55 + 0.45 * Math.min(1, u.slip * 3));
-        }
+        this.trackMark(u.x - hx * 3, u.z - hz * 3, u.heading, Math.max(1.6, u.speed * step + 1.1), u, u.slip);
         if (v.group.visible) {
           const soft = T.softAt(u.x, u.z);
           v.dustDebt += step * (u.speed * 0.42 + u.slip * 16) * (0.5 + soft) * (this.stage.settings.particles / 900);

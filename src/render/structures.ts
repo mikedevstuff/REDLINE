@@ -167,7 +167,16 @@ export function rocketGeometry(): THREE.BufferGeometry {
   const W: RGB = [0.66, 0.65, 0.62];
   b.tube(2, 2, 15, W, 0, 9.5, 0, 'y', 24);
   b.tube(2.03, 2.03, 1.2, DARK, 0, 9, 0, 'y', 24);
-  b.add(new THREE.ConeGeometry(2, 5.4, 24), W, 0, 19.7, 0);
+  // Ogive nose.
+  const nose = Array.from({ length: 11 }, (_, i) => new THREE.Vector2(2 * Math.sqrt(Math.max(0, 1 - (i / 10) ** 1.9)) + (i === 10 ? 0.02 : 0), (i / 10) * 6.2));
+  b.add(new THREE.LatheGeometry(nose, 24), W, 0, 17, 0);
+  b.tube(2.03, 2.03, 0.18, STEEL, 0, 17, 0, 'y', 24);
+  b.tube(2.03, 2.03, 0.18, STEEL, 0, 13.6, 0, 'y', 24);
+  b.tube(2.03, 2.03, 0.18, STEEL, 0, 5.4, 0, 'y', 24);
+  // Heat-shield tiles down one side, a raceway down the other, and small flaps.
+  b.add(new THREE.CylinderGeometry(2.05, 2.05, 12.4, 14, 1, true, 0.4, Math.PI), [0.13, 0.13, 0.14], 0, 11, 0);
+  b.box(0.5, 11, 0.34, STEEL, -2.05, 10.6, 0.2);
+  for (const s of [1, -1]) b.box(1.5, 2.6, 0.22, DARK, 0, 17.6, s * 2.15);
   b.tube(1.2, 0.7, 1.7, DARK, 0, 1.2, 0, 'y', 16);
   for (let i = 0; i < 4; i++) {
     const a = i * 1.571 + 0.785;
