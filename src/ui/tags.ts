@@ -47,7 +47,8 @@ export class Tags {
       this.v.set(x, y, z);
       const d = camera.position.distanceTo(this.v);
       this.v.project(camera);
-      const on = this.v.z < 1 && Math.abs(this.v.x) < 1.05 && Math.abs(this.v.y) < 1.1 && d < far;
+      const py = (-this.v.y * 0.5 + 0.5) * hgt;
+      const on = this.v.z < 1 && Math.abs(this.v.x) < 1.05 && py > 84 && py < hgt + 30 && d < far;
       el.style.display = on ? '' : 'none';
       if (on) {
         el.style.transform = `translate(${((this.v.x * 0.5 + 0.5) * w).toFixed(1)}px, ${((-this.v.y * 0.5 + 0.5) * hgt).toFixed(1)}px)`;

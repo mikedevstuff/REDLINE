@@ -57,13 +57,13 @@ export class Hud {
 
   private renderFleet(): void {
     const { match, orders, selected } = this.host;
-    fill(this.fleet, rovers(match, 0).map((u, i) => {
+    fill(this.fleet, rovers(match, 0).map((u) => {
       const spec = specOf(u.design);
       const o = orders.units[u.id];
       const eta = this.host.eta(u.id);
       const late = eta !== null && eta > 43;
       return h('button', {
-        class: 'card', 'aria-pressed': String(selected === u.id), onclick: () => this.host.select(u.id, true), tip: unitTip(u, i),
+        class: 'card', 'aria-pressed': String(selected === u.id), onclick: () => this.host.select(u.id), ondblclick: () => this.host.select(u.id, true), tip: unitTip(u),
       },
         h('div', { class: 'row' }, h('span', { class: 'name' }, `${u.id} ${u.design.name}`), u.supplied ? null : h('span', { class: 'warn cap' }, 'cut off')),
         h('div', { class: `order${o && o.do !== 'hold' ? '' : ' none'}` }, orderText(o), eta !== null ? h('span', { class: late ? 'warn' : 'dim' }, late ? ' (two sols)' : ` ${Math.round(eta)} s`) : null),
@@ -198,13 +198,13 @@ const bar = (v: number) => {
   return h('div', { class: 'bar' }, i);
 };
 
-function unitTip(u: Unit, i: number): string {
+function unitTip(u: Unit): string {
   const s = specOf(u.design), w = WEAPONS[u.design.weapon];
   const hurt = [u.radiator < 0.99 ? `radiator ${pct(u.radiator)}` : '', u.mobility < 0.99 ? `wheels ${pct(u.mobility)}` : '', u.gun < 0.99 ? `gun ${pct(u.gun)}` : ''].filter(Boolean);
   return `<b>${u.id} ${u.design.name}</b><p>${w.name}, ${u.ammo} rounds, reaches ${w.range} m and beats ${w.pen} mm of armor.</p><p>${n0(s.peakKw)} kW ${
     u.design.drive === 'methane' ? 'methane engine' : 'electric'}, ${(s.mass / 1000).toFixed(1)} t. Armor ${u.design.armorFront} mm front, ${u.design.armorSide} mm sides.</p>${
     hurt.length ? `<p class="warn">Damaged: ${hurt.join(', ')}. Repairs fastest at base.</p>` : ''}${
-    u.supplied ? '' : '<p class="warn">Not next to a site joined to base, so it gets no fuel, ammo or repairs.</p>'}<p class="dim">Key F${i + 1} or Tab</p>`;
+    u.supplied ? '' : '<p class="warn">Not next to a site joined to base, so it gets no fuel, ammo or repairs.</p>'}<p class="dim">Double-click to look closer. Tab picks the next one.</p>`;
 }
 
 /** Tooltip for a site in the world. */

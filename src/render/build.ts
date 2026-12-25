@@ -37,7 +37,7 @@ export class Builder {
     return this;
   }
   box(w: number, h: number, d: number, color: RGB, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, glow = 0, bevel?: number): this {
-    return this.add(chamferBox(w, h, d, bevel ?? Math.min(w, h, d) * 0.14), color, x, y, z, rx, ry, rz, glow);
+    return this.add(bevel === undefined && Math.min(w, h, d) < 0.13 ? new THREE.BoxGeometry(w, h, d) : chamferBox(w, h, d, bevel ?? Math.min(w, h, d) * 0.14), color, x, y, z, rx, ry, rz, glow);
   }
   /** A cylinder lying along the given axis. */
   tube(r1: number, r2: number, len: number, color: RGB, x = 0, y = 0, z = 0, axis: 'x' | 'y' | 'z' = 'y', sides = 14, glow = 0): this {

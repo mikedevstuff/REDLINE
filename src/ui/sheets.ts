@@ -62,13 +62,13 @@ export function helpSheet(close: () => void): HTMLElement {
         h('li', null, 'Rout: destroy every enemy rover.'))),
       h('div', null, h('h2', null, 'What decides fights'), h('ul', null,
         h('li', null, 'Armor is thick in front and thin on the sides. Come from two directions.'),
-        h('li', null, 'Hills hide you. Hold V to see what the selected rover can see.'),
+        h('li', null, 'Hills hide you. Press V to see what the selected rover can see.'),
         h('li', null, 'Fast rovers throw dust, and hot radiators glow. Both give you away.'),
         h('li', null, 'Rovers refuel only beside a site joined to your base by sites you hold.'),
         h('li', null, 'Storms blind everyone and starve solar panels.'))),
       h('div', null, h('h2', null, 'Controls'), h('ul', null,
         h('li', null, 'Drag to orbit, right-drag or arrow keys to slide, wheel to zoom.'),
-        h('li', null, 'Tab next rover. 1 to 5 choose an order. R names your Read.'),
+        h('li', null, 'Tab next rover. 1 to 5 choose an order. R names your Read. C sees the whole crater.'),
         h('li', null, 'Enter plays the sol. Space pauses a battle.'),
         h('li', null, 'Hover over almost anything for what it means.')))),
     h('div', { class: 'foot' }, h('button', { class: 'btn go', onclick: close }, 'Got it')));
@@ -111,10 +111,9 @@ export function reportSheet(m: MatchState, r: TurnReport, o: { next: () => void;
         kv('Methane made', `${n0(e.methane)} kg`), kv('Fuelling rovers', `−${n0(e.refuelled)} kg`), e.toAscent ? kv('Into the rocket', `−${n0(e.toAscent)} kg`) : null,
         kv('Left in the tank', `${n0(m.sides[0].ch4)} kg`), kv('Parts in store', n0(m.sides[0].parts)),
         kv('Workshop', e.built === 'solar' ? 'solar array added' : e.built ? `${e.built} rolled out` : r.orders[0].build ? 'not enough parts' : 'nothing ordered', e.built || !r.orders[0].build ? '' : 'warn')),
-      h('div', null, h('h2', null, 'Second-guessing'),
-        kv('You expected them at', r.orders[0].read ?? 'nowhere'), kv('', read === null ? 'nothing to judge' : read ? 'right: your aim was sharper there' : 'wrong', read ? 'good' : ''),
-        kv('They expected you at', r.orders[1].read ?? 'nowhere'), kv('', theirs === null ? 'nothing to judge' : theirs ? 'right, and they shot better for it' : 'wrong', theirs ? 'warn' : '')),
-      o.mind ?? null),
+      o.mind ?? h('div', null, h('h2', null, 'Who read whom'),
+        h('p', { style: 'margin:4px 0 8px' }, r.orders[0].read ? h('span', null, 'You expected them at ', h('b', null, r.orders[0].read), read === null ? '. They stayed home.' : read ? '. Right, and your aim was sharper there.' : '. They went elsewhere.') : 'You named no site this sol, so there was nothing to gain.'),
+        h('p', { style: 'margin:0' }, r.orders[1].read ? h('span', null, 'They expected you at ', h('b', null, r.orders[1].read), theirs === null ? '. You stayed home.' : theirs ? h('span', { class: 'warn' }, '. Right, and they shot better for it.') : '. You were not there.') : 'They made no guess.'))),
     h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: o.again }, 'Watch again'), h('button', { class: 'btn go', onclick: o.next }, m.winner !== null ? 'See how it ended' : `Plan sol ${m.turn}`)));
 }
 

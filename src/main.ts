@@ -59,6 +59,8 @@ class App {
   private last = performance.now();
   private lastDraw = 0;
   frames = 0;
+  /** `?fps=2` in the address holds the picture to a slow rate. Used by the automatic play test. */
+  private fpsCap = Number(new URLSearchParams(location.search).get('fps')) || 0;
 
   constructor() {
     initTips();
@@ -135,6 +137,7 @@ class App {
     this.difficulty = settings.difficulty;
     this.match = createMatch({ seed, handicap: [1, HANDICAP[this.difficulty]] });
     this.history = [];
+    this.planView = null;
     this.orders = emptyOrders();
     this.field.load(this.match);
     this.planPhase(true);
@@ -169,8 +172,8 @@ class App {
     if (!mine.some((u) => u.id === this.selected)) this.selected = mine[0]?.id ?? null;
     this.verb = 'move';
     this.readMode = false;
-    if (first) this.rig.go({ x: -150, z: 118, yaw: 2.36, pitch: 0.8, dist: 960 }, true);
-    else this.rig.go({ pitch: Math.max(0.5, this.rig.view.pitch), dist: Math.max(480, this.rig.view.dist) });
+    if (first) this.rig.go(this.overview(), true);
+    else this.rig.go(this.planView ?? this.overview());
     this.save();
     this.enemyReady = false;
     const turn = this.match.turn, match = this.match;
@@ -185,6 +188,13 @@ class App {
     this.hud.mount(root);
     this.drawOrders();
   }
+
+  /** The whole basin, clear of the side panels. */
+  private overview() {
+    return { x: -60, z: 40, yaw: 2.36, pitch: 0.86, dist: 1190 * Math.max(1, 1.7 / this.stage.aspect) };
+  }
+  /** Where the player left the camera while planning, to come back to. */
+  private planView: { x: number; z: number; yaw: number; pitch: number; dist: number } | null = null;
 
   private async askEnemy(): Promise<EnemyPlan> {
     const plan = await builtInPlan(viewFor(this.match, 1), this.difficulty);
@@ -350,6 +360,7 @@ class App {
       if (this.phase !== 'plan') return;
       this.ownersBefore = Object.fromEntries(Object.entries(this.match.sites).map(([k, v]) => [k, v.owner]));
       this.report = resolveTurn(this.match, [this.orders, plan.orders]);
+      this.planView = this.rig.view;
       this.history.push(this.report);
       this.save();
       this.startBattle();
@@ -423,6 +434,9 @@ class App {
       const hq = site(HQ[w]);
       this.field.startLaunch(w);
       this.rig.go({ x: hq.x, z: hq.z, dist: 260, pitch: 0.16, yaw: 2.4 }, true);
+    } else {
+      const hq = site(HQ[w === 1 ? 1 : 0]);
+      this.rig.go({ x: hq.x, z: hq.z, dist: 190, pitch: 0.2, yaw: 2.36 + (w === 1 ? 0.5 : 0) }, true);
     }
     root.append(endSheet(this.match, this.history, { fresh: () => this.newMatch(), title: () => this.title(), again: () => this.replay() }));
     this.focusFirst();
@@ -464,12 +478,10 @@ class App {
     if (this.overlay || e.ctrlKey || e.metaKey || e.altKey) return;
     if (this.phase === 'plan') {
       const list = rovers(this.match, 0);
-      const f = /^F([1-7])$/.exec(e.key);
       if (e.key === 'Tab' && !(e.target as HTMLElement)?.closest?.('button')) {
         const i = list.findIndex((u) => u.id === this.selected);
-        this.select(list[(i + (e.shiftKey ? list.length - 1 : 1)) % list.length]?.id ?? null, true);
-      } else if (f && list[+f[1] - 1]) this.select(list[+f[1] - 1].id, true);
-      else if (/^[1-5]$/.test(e.key)) this.setVerb(VERBS[+e.key - 1]);
+        this.select(list[(i + (e.shiftKey ? list.length - 1 : 1)) % list.length]?.id ?? null);
+      } else if (/^[1-5]$/.test(e.key)) this.setVerb(VERBS[+e.key - 1]);
       else if (e.key === 'r') this.toggleRead();
       else if (e.key === 'v') {
         this.sightOn = !this.sightOn;
@@ -488,6 +500,7 @@ class App {
   /** Frames per second to aim for. Drops while a local model needs the graphics card. */
   private targetFps(): number {
     if (document.hidden) return 1;
+    if (this.fpsCap) return this.fpsCap;
     return this.stage.settings.fps;
   }
 
@@ -503,7 +516,7 @@ class App {
   }
 
   step(dt: number): void {
-    if (this.phase === 'title') this.rig.go({ yaw: this.rig.view.yaw + dt * 0.006 });
+    if (this.phase === 'title' || this.phase === 'end') this.rig.go({ yaw: this.rig.view.yaw + dt * 0.006 });
     if (this.phase === 'battle') {
       if (this.auto) this.director.update(this.field.playing ? dt * this.field.speed : 0);
       else if (this.follow) {
