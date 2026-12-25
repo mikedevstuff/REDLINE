@@ -108,7 +108,7 @@ export class Terrain {
     const rim = smooth(730, 1260, r + wobble);
     const rimNoise = 1 + 0.38 * this.even(x / 240, z / 240, 3, 5);
     // Terraces: the wall slumps in steps, as real complex craters do.
-    const wall = rim * 330 * rimNoise;
+    const wall = rim * 215 * rimNoise;
     const step = 46;
     const terraced = (Math.floor(wall / step) + smooth(0.35, 1, (wall % step) / step)) * step;
     return rolling + ridge + peak + lerp(wall, terraced, 0.62 * smooth(0.02, 0.2, rim));
