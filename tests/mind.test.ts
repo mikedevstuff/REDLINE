@@ -6,7 +6,7 @@ import { Memory, newMemory, plainRadio, recallNotes, remember } from '../src/min
 import { reachOf } from '../src/mind/reach';
 import { replySchema, rulesBrief, situation, TEMPERS } from '../src/mind/brief';
 import { findJson, loosely, readReply, siteNamed } from '../src/mind/parse';
-import { Staff, think } from '../src/mind/think';
+import { Staff, cameToNothing, think } from '../src/mind/think';
 import type { MatchState, Side } from '../src/sim/types';
 import type { SideView } from '../src/sim/game';
 import type { Answer, Ask, EngineId } from '../src/mind/client';
@@ -131,14 +131,14 @@ describe('the stand-in servers', () => {
   }
   const bad: [string, (t: Awaited<ReturnType<typeof think>>) => void][] = [
     ['broken-json:3b', (t) => expect(t.filled).toEqual([])],
-    ['garbage:1b', (t) => (expect(t.attempts).toBe(2), expect(t.filled.length).toBe(ids.length))],
+    ['garbage:1b', (t) => (expect(t.attempts).toBe(2), expect(t.filled.length).toBe(ids.length), expect(cameToNothing(t)).toBe(true), expect(t.ownRadio).toBe(false), expect(t.ownRead).toBe(false))],
     ['illegal:3b', (t) => (expect(t.attempts).toBe(2), expect(t.illegal).toBeGreaterThan(3), expect(t.filled).toEqual([]))],
     ['stubborn:3b', (t) => (expect(t.attempts).toBe(2), expect(t.filled.length).toBeGreaterThan(0), expect(t.filled.length).toBeLessThan(ids.length))],
     ['thinker:9b', (t) => (expect(t.attempts).toBe(1), expect(t.filled).toEqual([]))],
     ['plain:7b', (t) => (expect(t.error).toBe(''), expect(t.filled).toEqual([]))],
     ['dropout:8b', (t) => (expect(t.error).toContain('hung up'), expect(t.filled.length).toBe(ids.length))],
     ['crash:8b', (t) => (expect(t.error).toContain('out of memory'), expect(t.filled.length).toBe(ids.length))],
-    ['silent:8b', (t) => (expect(t.error).not.toBe(''), expect(t.filled.length).toBe(ids.length))],
+    ['silent:8b', (t) => (expect(t.error).not.toBe(''), expect(cameToNothing(t)).toBe(true), expect(t.filled.length).toBe(ids.length))],
   ];
   for (const engine of ['ollama', 'lmstudio'] as EngineId[]) for (const [model, check] of bad) {
     it(`${model} on ${engine} still ends in a full set of orders`, async () => {

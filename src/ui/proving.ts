@@ -24,6 +24,7 @@ export function verdict(d: Design, a: Run, b: Run, same: boolean): string {
     else if (a.crawl > b.crawl + 1.5) why.push(`It held ${n0(a.crawl * 3.6)} km/h on the hill, where stock fell to ${n0(b.crawl * 3.6)}.`);
     if (Math.abs(a.used - b.used) > 0.04) why.push(`It used ${pct(a.used)} of its ${d.drive === 'methane' ? 'tank' : 'battery'}. Stock used ${pct(b.used)}.`);
   }
+  if (!why.length) why.push(`Little between them. Yours held ${n0(a.crawl * 3.6)} km/h on the hill, stock ${n0(b.crawl * 3.6)}.`);
   return `Yours ${tell(a)}. Stock ${tell(b)}. ${why.slice(0, 3).join(' ')}`;
 }
 

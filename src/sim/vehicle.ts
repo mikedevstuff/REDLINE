@@ -435,15 +435,17 @@ export function gradeability(d: Design, soil: Soil): number {
   return lo;
 }
 
-/** Fastest steady speed on the flat, m/s. */
-export function topSpeed(d: Design, soil: Soil): number {
+/** Fastest steady speed up a slope (rise over run), m/s. Zero when it cannot climb it at all. */
+export function topSpeed(d: Design, soil: Soil, grade = 0): number {
   const spec = specOf(d);
-  const t = traction(d, spec.mass, soil);
+  const cos = 1 / Math.sqrt(1 + grade * grade);
+  const t = traction(d, spec.mass, soil, cos);
+  const need = spec.mass * MARS_G * grade * cos + t.drag;
   let v = 0;
   for (let s = 0.5; s < 40; s += 0.25) {
     let pull = 0;
     for (let k = 0; k < d.gears.length; k++) pull = Math.max(pull, wheelForce(spec, k, s).force);
-    if (Math.min(pull, t.max) > t.drag) v = s;
+    if (Math.min(pull, t.max) > need) v = s;
   }
   return v;
 }

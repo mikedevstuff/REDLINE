@@ -21,6 +21,8 @@ export interface MindTurn {
   radio: string;
   /** Rovers whose orders came from the built-in AI, not the model. */
   filled: string[];
+  /** The radio line is the model's own words. False when the game had to supply one. */
+  ownRadio?: boolean;
   /** The model named a site itself, so its prediction counts. */
   ownRead: boolean;
   /** Rovers whose orders match neither of the staff's ideas. Only known when staff advice was given. */
@@ -38,6 +40,9 @@ export interface MindTurn {
   brief: string;
   reply: string;
 }
+
+/** A model was asked, and not one of its orders could be used. */
+export const cameToNothing = (m: MindTurn): boolean => !!m.model && Object.keys(m.orders.units).length > 0 && m.filled.length >= Object.keys(m.orders.units).length;
 
 export const blankMind = (turn: number, orders: Orders): MindTurn => ({
   turn, model: null, orders, plan: '', why: '', radio: '', filled: Object.keys(orders.units), ownRead: false, attempts: 0, problems: [], checked: 0, illegal: 0,
@@ -71,11 +76,12 @@ export async function think(o: ThinkOptions): Promise<MindTurn> {
   ];
   out.brief = messages.map((m) => m.content).join('\n\n');
   let good: Reply['checked']['good'] = { units: {} };
-  let speed = 0;
+  let speed = 0, heard = false;
+  const moved = () => (heard ? 'You did not wait, so the built-in AI took over.' : 'It had not said a word when you moved on, so the built-in AI took over.');
   try {
     for (let attempt = 1; attempt <= 2; attempt++) {
       if (o.signal?.aborted) {
-        out.error = 'You did not wait, so the built-in AI took over.';
+        out.error = moved();
         break;
       }
       const left = deadline - Date.now();
@@ -88,9 +94,12 @@ export async function think(o: ThinkOptions): Promise<MindTurn> {
       try {
         a = await o.ask({
           ...o.who, messages, schema: replySchema(view), think: o.think, temperature: attempt === 1 ? 0.7 : 0.3, maxTokens: o.think ? 4000 : 1800, timeoutMs: left, seed: o.seed,
-        }, o.signal, (n, t) => o.progress?.(n, t, attempt));
+        }, o.signal, (n, t) => {
+          heard ||= n > 0;
+          o.progress?.(n, t, attempt);
+        });
       } catch (e) {
-        out.error = o.signal?.aborted ? 'You did not wait, so the built-in AI took over.' : e instanceof Error ? e.message : String(e);
+        out.error = o.signal?.aborted ? moved() : e instanceof Error ? e.message : String(e);
         // No point asking again when nobody is there, time is up, or the player has moved on.
         if (e instanceof ModelError && e.kind !== 'error') break;
         continue;
@@ -128,6 +137,7 @@ export async function think(o: ThinkOptions): Promise<MindTurn> {
   out.orders = mergeOrders(good, staff.best);
   out.filled = Object.keys(out.orders.units).filter((id) => !(id in good.units));
   out.ownRead = !!good.read;
+  out.ownRadio = !!out.radio;
   if (o.advice) out.ownIdeas = Object.entries(good.units).filter(([id, u]) => !staff.options.some((s) => s.units[id]?.do === u.do && (s.units[id]?.to === u.to || u.do === 'hold'))).map(([id]) => id);
   out.tps = out.tokens ? speed / out.tokens : 0;
   out.ms = Date.now() - began;

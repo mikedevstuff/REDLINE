@@ -196,7 +196,7 @@ export class GarageUi {
       } else if (p === 'armor') kids.push(s('armorFront', 'Front', ' mm'), s('armorSide', 'Sides', ' mm'));
       else if (p === 'radiator') kids.push(s('radiator', 'Panel area', ' m²', 1));
       else if (p === 'turret') {
-        kids.push(this.choice<WeaponId>('', Object.values(WEAPONS).map((w) => [w.id, w.name.replace('30 mm a', 'A').replace('98 mm m', 'M'), `<b>${w.name}</b><p>${w.damage} damage every ${w.reload} s out to ${w.range} m. Defeats about ${w.pen} mm of armor. ${w.mass} kg, ${w.cost} parts.${w.indirect ? ' Lobs shells over hills at anything your side can see.' : ''}${w.id === 'rail' ? ' Reloads 22% faster on an electric rover.' : ''}</p>`]), () => d.weapon, (v) => (d.weapon = v)));
+        kids.push(this.choice<WeaponId>('', Object.values(WEAPONS).map((w) => [w.id, w.name.replace('30 mm a', 'A').replace('98 mm m', 'M').replace('Guided m', 'M'), `<b>${w.name}</b><p>${w.damage} damage every ${w.reload} s out to ${w.range} m. Defeats about ${w.pen} mm of armor. ${w.mass} kg, ${w.cost} parts.${w.indirect ? ' Lobs shells over hills at anything your side can see.' : ''}${w.id === 'rail' ? ' Reloads 22% faster on an electric rover.' : ''}</p>`]), () => d.weapon, (v) => (d.weapon = v)));
       }
     }
     kids.push(this.notes);
@@ -247,11 +247,11 @@ export class GarageUi {
       const shown = Math.abs(diff) < step || (f.show === s.show) ? '' : `${diff > 0 ? '+' : '−'}${Math.abs(diff).toLocaleString('en-US', { minimumFractionDigits: f.digits, maximumFractionDigits: f.digits })}`;
       const val = h('b', { class: 'num' });
       val.innerHTML = `${f.show}${f.show === 'no limit' ? '' : ` <small>${f.unit}</small>`}`;
-      return h('div', { class: 'fact', tabindex: 0, tip: f.tip }, h('span', null, f.label), val, h('em', { class: shown ? (diff * f.better > 0 ? 'good' : 'warn') : 'dim' }, shown || 'as stock'));
+      return h('div', { class: 'fact', tabindex: 0, tip: f.tip }, h('span', null, f.label), val, h('em', { class: shown ? (diff * f.better > 0 ? 'good' : 'warn') : 'dim' }, shown || ' '));
     }));
     const keep = this.right.scrollTop;
     fill(this.right,
-      h('div', { class: 'gtitle' }, h('div', { class: 'key' }, h('span', null, h('i', { class: 'k-mine' }), this.d.name), h('span', null, h('i', { class: 'k-stock' }), 'stock')),
+      h('div', { class: 'gtitle' }, h('div', { class: 'key' }, h('span', null, h('i', { class: 'k-mine' }), this.d.name), h('span', null, h('i', { class: 'k-stock' }), `stock ${this.stock.name}`)),
         h('button', { class: 'btn small', 'aria-pressed': String(this.table), onclick: () => {
           this.table = !this.table;
           this.drawNumbers();
@@ -276,14 +276,15 @@ export class GarageUi {
     const spec = specOf(d), shed = radiated(d.radiator, spec.tLimit, 12) / 1000;
     const xMax = Math.max(redline(d), redline(s));
     const tMax = high((q) => q.torque), pMax = high((q) => q.power / 1000), hMax = Math.max(high(heat), shed * 1.15);
+    const tall = innerHeight < 800 ? 60 : 82;
     const pair = (f: (q: (typeof a)[0]) => number) => [
       { pts: b.map((q) => [q.rpm, f(q)] as [number, number]), kind: 'stock' as const }, { pts: a.map((q) => [q.rpm, f(q)] as [number, number]), kind: 'mine' as const }];
     return chart({
       width: 344, x: [0, xMax], xTicks: niceTicks(xMax, 4), xLabel: 'rpm',
       panes: [
-        { title: 'Torque, N&middot;m', height: 82, max: tMax, ticks: niceTicks(tMax, 3), unit: '', lines: pair((q) => q.torque) },
-        { title: 'Power, kW', height: 82, max: pMax, ticks: niceTicks(pMax, 3), unit: '', lines: pair((q) => q.power / 1000) },
-        { title: 'Heat into the coolant, kW', height: 62, max: hMax, ticks: niceTicks(hMax, 2), unit: '', lines: [...pair(heat), { pts: [[0, shed], [xMax, shed]], kind: 'limit', label: 'most the radiators can shed', at: xMax * 0.3 }] },
+        { title: 'Torque, N&middot;m', height: tall, max: tMax, ticks: niceTicks(tMax, 3), unit: '', lines: pair((q) => q.torque) },
+        { title: 'Power, kW', height: tall, max: pMax, ticks: niceTicks(pMax, 3), unit: '', lines: pair((q) => q.power / 1000) },
+        { title: 'Heat into the coolant, kW', height: tall * 0.75, max: hMax, ticks: niceTicks(hMax, 2), unit: '', lines: [...pair(heat), { pts: [[0, shed], [xMax, shed]], kind: 'limit', label: 'most the radiators can shed', at: xMax * 0.3 }] },
       ],
       idle: 'Move along the curves to read them.',
       read: (rpm) => {
@@ -315,9 +316,9 @@ export class GarageUi {
     return chart({
       width: 344, x: [0, xMax], xTicks: [0, 20, 40, 60, 80], xLabel: 'km/h',
       panes: [{
-        title: 'Push at the wheels in each gear, kN', height: 150, max, ticks: niceTicks(max, 4), unit: '',
+        title: 'Push at the wheels in each gear, kN', height: innerHeight < 800 ? 110 : 150, max, ticks: niceTicks(max, 4), unit: '',
         lines: [
-          { pts: flat(firm.drag / 1000), kind: 'ref', label: 'flat, firm ground', at: xMax },
+          { pts: flat(firm.drag / 1000), kind: 'ref', label: 'flat, firm ground', at: 0, below: true },
           { pts: flat(hill(0.35)), kind: 'ref', label: '35% hill', at: xMax },
           { pts: flat(grip), kind: 'limit', label: 'wheels spin above this on sand', at: xMax },
           ...gears.map((g, i) => ({ pts: g, kind: 'mine' as const, label: `${i + 1}`, at: at(g) })),
@@ -339,7 +340,7 @@ export class GarageUi {
     this.tagEls.forEach((el, id) => el.setAttribute('aria-pressed', String(id === this.host.part)));
   }
   place(list: Tagged[]): void {
-    const seen = new Set<string>();
+    const seen = new Set<string>(), box = this.insets();
     for (const t of list) {
       const key = t.text ? `${t.id}:${t.text}` : t.id;
       if (t.id === 'chassis') continue;
@@ -352,8 +353,9 @@ export class GarageUi {
         this.tags.append(el);
         this.placeSel();
       } else if (el.textContent !== text) el.textContent = text;
-      el.style.visibility = t.on ? '' : 'hidden';
-      el.style.transform = `translate(${t.x.toFixed(1)}px, ${t.y.toFixed(1)}px) translate(-50%, ${t.id === 'gearbox' ? '20%' : '-120%'})`;
+      // A label under a panel would only show through it.
+      el.style.visibility = t.on && t.x > box.l + 24 && t.x < innerWidth - box.r - 24 && t.y < innerHeight - box.b ? '' : 'hidden';
+      el.style.transform = `translate(${t.x.toFixed(1)}px, ${Math.max(t.y, 104).toFixed(1)}px) translate(-50%, ${t.id === 'gearbox' ? '20%' : '-120%'})`;
     }
     for (const [k, el] of this.tagEls) if (!seen.has(k)) {
       el.remove();

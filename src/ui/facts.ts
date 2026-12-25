@@ -42,7 +42,7 @@ export function factsOf(d: Design): Fact[] {
   const pk = spec.table.reduce((a, b) => (b.power > a.power ? b : a)), tk = spec.table.reduce((a, b) => (b.torque > a.torque ? b : a));
   const tf = traction(d, spec.mass, FIRM), ts = traction(d, spec.mass, SAND);
   const weight = spec.mass * MARS_G;
-  const top = topSpeed(d, FIRM), firm = gradeability(d, FIRM), sand = gradeability(d, SAND);
+  const top = topSpeed(d, FIRM, 0.35), firm = gradeability(d, FIRM), sand = gradeability(d, SAND);
   const sig = signature({ speed: Math.min(c.speed, PACE.move), tempK: c.tempK, radiatorM2: d.radiator, order: 'move', still: false });
   const f1 = wheelForce(spec, 0, 0).force;
   const parts = massBreakdown(d).map((m) => `${m.part} ${n0(m.kg)}`).join(', ');
@@ -54,7 +54,7 @@ export function factsOf(d: Design): Fact[] {
       ? tip('Torque', 'T = BMEP &times; V / 4&pi;', `${(tk.bmep / 1e5).toFixed(1)} bar &times; ${(displacement(d) * 1000).toFixed(2)} litres / 4&pi;, at ${n0(tk.rpm)} rpm`, 'Twist at the crankshaft. Times the gearing, it is the push at the wheels.')
       : tip('Torque', 'T = P / &omega;, held flat below base speed', `${d.motorKw} kW at 4,500 rpm`, 'A motor gives all its torque from a standstill, so it pulls out of sand that would stall an engine.')],
     ['pw', 'Power to mass', (spec.peakKw * 1000) / spec.mass, 'W/kg', 1, 1, tip('Power to mass', 'P / m', `${n0(spec.peakKw)} kW / ${n0(spec.mass)} kg`, `Climbing a 1 in 3 slope at 10 m/s needs about ${(MARS_G * 10 * 0.316 / 0.93).toFixed(0)} W for every kilo, before sand takes its share.`)],
-    ['top', 'Top speed', top * 3.6, 'km/h', 1, 0, tip('Top speed', 'push(v) = rolling drag', `drag ${n0(tf.drag)} N on firm ground`, `There is almost no air to push through, so gearing and redline set this. Move asks for ${n0(PACE.move * 3.6)} km/h and Assault for ${n0(PACE.assault * 3.6)}, a bit more on tall tires. Anything beyond that is spare.`)],
+    ['top', 'On a 35% hill', top * 3.6, 'km/h', 1, 0, tip('Speed it can hold up a 35% hill', 'push(v) = m g sin&theta; + rolling drag', `needs ${n0(spec.mass * MARS_G * 0.33 + tf.drag)} N at the wheels, all the way up`, `On the flat almost anything keeps pace, because there is no air to push through. Hills sort designs out. Move asks for ${n0(PACE.move * 3.6)} km/h and Assault for ${n0(PACE.assault * 3.6)}, a bit more on tall tires, so extra speed here is spare power.`)],
     ['hill', 'Climbs, firm', firm * 100, '% grade', 1, 0, tip('Steepest hill on firm ground', 'push = m g sin&theta; + drag', `first gear gives ${n0(f1)} N, the rover weighs ${n0(weight)} N`, 'Routes are planned around slopes steeper than this, so a weak climber takes the long way. The proving hill peaks at 37%.')],
     ['sand', 'Climbs, sand', sand * 100, '% grade', 1, 0, tip('Steepest hill on loose sand', 'grip = A c + W tan&phi;', `grip ${n0(ts.max)} N, sinks ${(ts.sink * 1000).toFixed(0)} mm, drag ${n0(ts.drag)} N`, 'Sand gives way before the engine does. Wider, taller tires spread the load. Near zero means it bogs down in dunes.')],
     ['hot', 'Flat out for', heat.seconds, 's', 1, 0, tip('Time at full power before power is cut', 't = C &Delta;T / (Q made &minus; Q shed)', `makes ${n0(heat.made / 1000)} kW of heat, sheds ${n0(heat.shed / 1000)} kW at the limit`, `Air this thin carries away almost nothing, so heat must be radiated. At ${n0(T_LIMIT[d.drive] - 273)} &deg;C the controller cuts power to 38% until it cools. A battle lasts 45 s.`)],

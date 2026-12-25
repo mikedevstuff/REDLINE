@@ -20,7 +20,7 @@ import { BattleView } from './ui/battleview';
 import { endSheet, helpSheet, menuSheet, reportSheet, titleScreen } from './ui/sheets';
 import { h, initTips, n0 } from './ui/dom';
 import { commanderButton, mindLog, mindPanel, pickerSheet, waitingSheet } from './ui/mind';
-import { MindTurn, Staff, blankMind, think } from './mind/think';
+import { MindTurn, Staff, blankMind, cameToNothing, think } from './mind/think';
 import { Memory, newMemory, plainRadio, remember } from './mind/memory';
 import { TEMPERS } from './mind/brief';
 import { ask } from './mind/client';
@@ -64,7 +64,7 @@ class App {
   private ownersBefore: Record<string, Side | null> = {};
   private battleView: BattleView | null = null;
   /** Karst's planning for one sol. It starts while the player reads the report, to hide the wait. */
-  private enemy: { turn: number; match: MatchState; promise: Promise<MindTurn>; done: MindTurn | null; stop: AbortController; model: string | null; began: number; tokens: number; musing: boolean; attempt: number } | null = null;
+  private enemy: { turn: number; who: string; match: MatchState; promise: Promise<MindTurn>; done: MindTurn | null; stop: AbortController; model: string | null; began: number; tokens: number; musing: boolean; attempt: number } | null = null;
   private memory: Memory = newMemory();
   private minds: MindTurn[] = [];
   private overlay: HTMLElement | null = null;
@@ -228,13 +228,16 @@ class App {
     if (this.enemy?.match === match && this.enemy.turn === turn) return;
     this.enemy?.stop.abort();
     const who = settings.commander, stop = new AbortController();
-    const job: NonNullable<App['enemy']> = { turn, match, promise: null as never, done: null, stop, model: who?.model ?? null, began: Date.now(), tokens: 0, musing: false, attempt: 1 };
+    const job: NonNullable<App['enemy']> = { turn, who: JSON.stringify(who), match, promise: null as never, done: null, stop, model: who?.model ?? null, began: Date.now(), tokens: 0, musing: false, attempt: 1 };
+    // A model that never said a word last sol gets a minute to prove itself, not the whole wait again.
+    const last = this.minds[this.minds.length - 1];
+    const patience = last?.model === who?.model && last?.error && !last.tokens && !last.reply ? Math.min(1, settings.patience) : settings.patience;
     const view = viewFor(match, 1), seed = new Rng(`${match.seed}:radio:${turn}`);
     const alone = (staff: Staff): MindTurn => blankMind(turn, staff.best);
     job.promise = (async () => {
       const staff = await builtInPlan(view, this.difficulty);
       const mind = who ? await think({
-        who: { engine: who.engine, model: who.model }, view, memory: this.memory, staff, ask, advice: settings.advice, think: settings.think, timeoutMs: settings.patience * 60000, signal: stop.signal,
+        who: { engine: who.engine, model: who.model }, view, memory: this.memory, staff, ask, advice: settings.advice, think: settings.think, timeoutMs: patience * 60000, signal: stop.signal,
         temper: new Rng(match.seed + ':temper').int(TEMPERS.length),
         progress: (tokens, musing, attempt) => Object.assign(job, { tokens, musing, attempt }),
       }) : alone(staff);
@@ -290,8 +293,10 @@ class App {
     this.field.setRings([]);
     this.field.ground.showSight(null);
     this.field.ground.showLand(null);
-    this.sunFor(1, 0.1);
-    const hq = site(HQ[0]), x = hq.x + 40, z = hq.z + 34, shop = this.shop;
+    // Its own low sun, to one side of the camera, so every part has a lit face and a dark one.
+    this.stage.setSun(0.12, 0.3, 0.1);
+    void this.field.ground.bake();
+    const hq = site(HQ[0]), x = hq.x + 20, z = hq.z - 65, shop = this.shop;
     this.garage.setDesign(shop.designs[shop.slot]);
     this.garage.enter(x, this.field.ground.terrain.at(x, z), z);
     this.garage.wantOpen = shop.open ? 1 : 0;
@@ -348,11 +353,13 @@ class App {
     this.garageUi = null;
     this.phase = 'drive';
     this.clearUi();
+    this.sunFor(1, 0.1);
     this.field.speed = 1;
     this.field.startBattle({ battle: trial.battle } as TurnReport, {});
     this.rig.enabled = true;
-    this.rig.go({ x: COURSE.x, z: COURSE.z, yaw: COURSE.heading + Math.PI + 0.62, pitch: 0.13, dist: 58 }, true);
+    this.rig.go({ x: COURSE.x, z: COURSE.z, yaw: COURSE.heading + Math.PI + 0.62, pitch: 0.13, dist: 50 }, true);
     this.proving = new ProvingUi(this.field, trial, d, isStock(d, this.shop.slot), () => {
+      this.stage.camera.clearViewOffset();
       this.proving = null;
       this.field.playing = false;
       this.showGarage(false);
@@ -414,7 +421,7 @@ class App {
   enemyLine(): string {
     const e = this.enemy;
     if (e?.done) return 'Karst has sealed its orders';
-    return e?.model ? `${e.model} is planning` : 'Karst is planning';
+    return e?.model ? `${e.model} is planning, ${this.waitLine()}` : 'Karst is planning';
   }
   radio(): string {
     return this.enemy?.done?.radio ?? '';
@@ -591,12 +598,34 @@ class App {
     renderTop(top, this.match, () => this.openMenu());
     root.append(top, reportSheet(this.match, this.report!, {
       next: () => (this.match.winner !== null ? this.showEnd() : this.planPhase()),
-      again: () => this.replay(), mind: mindPanel(this.report!, this.minds[this.minds.length - 1], () => this.openMind()),
+      again: () => this.replay(), mind: mindPanel(this.report!, this.minds[this.minds.length - 1], () => this.openMind(), { failed: this.failedInARow(), open: () => this.openPicker() }),
     }));
     // Karst starts on the next sol now, while the player reads.
     if (this.match.winner === null) this.startEnemy();
     this.focusFirst();
   }
+  /** How many of the latest sols the chosen model had no part in. */
+  private failedInARow(): number {
+    let n = 0;
+    while (n < this.minds.length && cameToNothing(this.minds[this.minds.length - 1 - n])) n++;
+    return n;
+  }
+  /** Change commander in the middle of a match. The new one starts on this sol at once. */
+  private openPicker(): void {
+    this.open(pickerSheet(() => {
+      this.close();
+      this.swapCommander();
+    }));
+  }
+  private swapCommander(): void {
+    if (!this.enemy || this.overlay || this.busy || (this.phase !== 'plan' && this.phase !== 'report') || this.match.winner !== null) return;
+    if (this.enemy.who === JSON.stringify(settings.commander)) return;
+    this.enemy.stop.abort();
+    this.enemy = null;
+    this.startEnemy();
+    if (this.phase === 'plan') this.hud.refreshCommit();
+  }
+  private slowNote = h('div', { class: 'slownote' });
   private replay(): void {
     this.tags.hidden = false;
     this.startBattle();
@@ -643,7 +672,7 @@ class App {
   }
   private openMenu(): void {
     this.field.playing = false;
-    this.open(menuSheet({ close: this.close, quit: () => this.title(), help: () => this.openHelp(), mind: this.minds.length ? () => this.openMind() : null, quality: (q) => this.setQuality(q) }));
+    this.open(menuSheet({ close: this.close, quit: () => this.title(), help: () => this.openHelp(), mind: this.minds.length ? () => this.openMind() : null, commander: () => this.openPicker(), quality: (q) => this.setQuality(q) }));
   }
 
   private key(e: KeyboardEvent): void {
@@ -689,7 +718,8 @@ class App {
     if (document.hidden) return 1;
     if (this.fpsCap) return this.fpsCap;
     // The model needs the graphics card more than the picture does. Quicker while the camera is being moved.
-    if (this.thinking && this.phase !== 'battle' && this.phase !== 'drive') return performance.now() - Math.max(this.rig.lastInput, this.garage.lastInput) < 700 ? 24 : 8;
+    if (this.thinking && this.phase === 'battle' || this.thinking && this.phase === 'drive') return this.field.playing ? 15 : 8;
+    if (this.thinking) return performance.now() - Math.max(this.rig.lastInput, this.garage.lastInput) < 700 ? 24 : 8;
     return this.stage.settings.fps;
   }
 
@@ -704,7 +734,25 @@ class App {
     if (fps >= 60 && gap < 400) this.stage.adapt(gap);
   }
 
+  private lastTick = 0;
+  /** Once a second: how long the model has been at it. */
+  private tick(): void {
+    if (performance.now() - this.lastTick < 1000) return;
+    this.lastTick = performance.now();
+    this.swapCommander();
+    if (this.phase === 'plan' && this.thinking) {
+      const line = document.querySelector('.commit .go small');
+      if (line) line.textContent = this.enemyLine();
+    }
+    const slow = this.thinking && (this.phase === 'battle' || this.phase === 'drive');
+    if (!slow) this.slowNote.remove();
+    else if (!this.slowNote.isConnected) {
+      this.slowNote.textContent = `The picture runs slower while ${this.enemy!.model} plans`;
+      root.append(this.slowNote);
+    }
+  }
   step(dt: number): void {
+    this.tick();
     if (this.phase === 'title' || this.phase === 'end') this.rig.go({ yaw: this.rig.view.yaw + dt * 0.006 });
     if (this.phase === 'battle') {
       if (this.auto) this.director.update(this.field.playing ? dt * this.field.speed : 0);
@@ -716,6 +764,8 @@ class App {
     if (this.phase === 'drive') {
       const [a, b] = [...this.field.units.values()], near = a && b && Math.hypot(a.x - b.x, a.z - b.z) < 45;
       if (a) this.rig.go({ x: near ? (a.x + b.x) / 2 : a.x, z: near ? (a.z + b.z) / 2 : a.z });
+      // Keep the rovers above the panels.
+      this.stage.camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.23, innerWidth, innerHeight);
     }
     this.field.update(dt);
     if (this.garage.active) {

@@ -75,7 +75,7 @@ export function helpSheet(close: () => void): HTMLElement {
     h('div', { class: 'foot' }, h('button', { class: 'btn go', onclick: close }, 'Got it')));
 }
 
-export function menuSheet(o: { close: () => void; quit: () => void; help: () => void; mind: (() => void) | null; quality: (q: Quality) => void }): HTMLElement {
+export function menuSheet(o: { close: () => void; quit: () => void; help: () => void; mind: (() => void) | null; commander: () => void; quality: (q: Quality) => void }): HTMLElement {
   const stats = h('button', { class: 'btn small', 'aria-pressed': String(settings.showStats), onclick: () => {
     saveSettings({ showStats: !settings.showStats });
     stats.textContent = settings.showStats ? 'Hide graphics load' : 'Show graphics load';
@@ -83,7 +83,7 @@ export function menuSheet(o: { close: () => void; quit: () => void; help: () => 
   return sheet(h('h1', null, 'Paused'),
     h('div', { class: 'cols' }, qualityPicker(o.quality), h('div', null, h('div', { class: 'cap' }, 'Video memory, triangles and frame time'), stats)),
     h('p', { class: 'dim' }, 'The match is saved at the start of every sol, so you can close the page and come back.'),
-    h('div', { class: 'foot' }, o.mind ? h('button', { class: 'btn', onclick: o.mind }, "Karst's mind") : null, h('button', { class: 'btn', onclick: o.help }, 'How to play'), h('button', { class: 'btn', onclick: o.quit }, 'Leave match'), h('button', { class: 'btn go', onclick: o.close }, 'Back to it')));
+    h('div', { class: 'foot' }, o.mind ? h('button', { class: 'btn', onclick: o.mind }, "Karst's mind") : null, h('button', { class: 'btn', onclick: o.commander }, 'Enemy commander'), h('button', { class: 'btn', onclick: o.help }, 'How to play'), h('button', { class: 'btn', onclick: o.quit }, 'Leave match'), h('button', { class: 'btn go', onclick: o.close }, 'Back to it')));
 }
 
 /** Who was lost, where, and to whom. */

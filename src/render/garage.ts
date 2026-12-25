@@ -12,14 +12,17 @@ interface Piece { name: PartName; mesh: THREE.Object3D; home: THREE.Vector3; out
 
 /** Where the camera looks, in rover metres, and from how far. */
 const LOOK: Record<PartName | 'all', { at: [number, number, number]; dist: number; yaw?: number; pitch?: number }> = {
-  all: { at: [0, 1.75, 0], dist: 23.5 },
-  chassis: { at: [0, 1, 0], dist: 15 }, power: { at: [0, 0, 0], dist: 9 }, gearbox: { at: [0, 0, 0], dist: 9 },
-  tanks: { at: [-1.6, 1.6, 0], dist: 14 }, armor: { at: [1, 1.9, 0], dist: 15 }, radiator: { at: [-0.9, 1.4, 0.6], dist: 15 },
-  turret: { at: [0.7, 2.7, 0], dist: 14 }, wheels: { at: [0.2, 0.6, 0.9], dist: 14 },
+  all: { at: [0, 1.85, 0], dist: 28 },
+  chassis: { at: [0, 1, 0], dist: 18 }, power: { at: [0, 0, 0], dist: 9 }, gearbox: { at: [0, 0, 0], dist: 9 },
+  tanks: { at: [-1.6, 1.6, 0], dist: 17 }, armor: { at: [1, 1.9, 0], dist: 20 }, radiator: { at: [-0.9, 1.4, 0.6], dist: 18 },
+  turret: { at: [0.7, 2.7, 0], dist: 18 }, wheels: { at: [0.2, 0.6, 0.9], dist: 19 },
 };
 const CUT_SCALE = 5.4;
 
 /** The rover on its stand: apart, together, or opened up to show the works. */
+/** Not quite centered on the part, so the rest of the rover stays in the picture. */
+const FOLLOW = new THREE.Vector3(0.7, 0.95, 0.6);
+
 export class GarageView {
   readonly group = new THREE.Group();
   /** 0 together, 1 fully apart. */
@@ -35,7 +38,7 @@ export class GarageView {
   private yaw = 0.9;
   private pitch = 0.2;
   private dist = 30;
-  private want = { yaw: 0.9, pitch: 0.2, dist: 23.5 };
+  private want = { yaw: 0.9, pitch: 0.2, dist: 28 };
   private look = new THREE.Vector3(0, 3, 0);
   private lookTo = new THREE.Vector3(0, 3, 0);
   private pointers = new Map<number, [number, number]>();
@@ -184,7 +187,7 @@ export class GarageView {
     this.lookTo.set(...f.at).multiplyScalar(ROVER_SCALE);
     if (this.cut) {
       this.lookTo.set(0, 2.1 * ROVER_SCALE, 0);
-      this.want.dist = clamp(this.cut.size * CUT_SCALE * 3.5, 8, 22);
+      this.want.dist = clamp(this.cut.size * CUT_SCALE * 4.1, 8, 25);
       // The cut face looks along +z.
       this.want.yaw = Math.PI / 2 - 0.38;
       this.want.pitch = 0.16;
@@ -205,6 +208,10 @@ export class GarageView {
     this.yaw += (this.want.yaw - this.yaw) * k;
     this.pitch += (this.want.pitch - this.pitch) * k;
     this.dist += (this.want.dist - this.dist) * k;
+    if (this.part && !this.cut) { // Follow the part as it slides out.
+      const p = this.pieces.find((q) => q.name === this.part);
+      if (p) this.lookTo.copy(p.tip).add(p.home).addScaledVector(p.out, this.open * 1.12).multiply(FOLLOW).setY(this.lookTo.y - 0.35).multiplyScalar(ROVER_SCALE);
+    }
     this.look.lerp(this.lookTo, k);
     const seg: number[] = [];
     const spread = 1.12;
@@ -228,13 +235,15 @@ export class GarageView {
       this.cut.turn(this.angle);
     }
     const o = this.group.position, c = Math.cos(this.pitch);
+    // Panels leave less room on a short window, so stand further back.
+    const dist = this.dist * clamp((0.75 * innerHeight) / Math.max(200, innerHeight - this.inset.b - 58), 1, 1.5);
     const t = this.look.clone().add(o);
-    cam.position.set(t.x + Math.cos(this.yaw) * c * this.dist, Math.max(o.y + 0.7, t.y + Math.sin(this.pitch) * this.dist), t.z + Math.sin(this.yaw) * c * this.dist);
+    cam.position.set(t.x + Math.cos(this.yaw) * c * dist, Math.max(o.y + 0.7, t.y + Math.sin(this.pitch) * dist), t.z + Math.sin(this.yaw) * c * dist);
     cam.lookAt(t);
     const key = `${innerWidth}:${innerHeight}:${this.inset.l}:${this.inset.r}:${this.inset.b}`;
     if (key !== this.viewKey) {
       this.viewKey = key;
-      cam.setViewOffset(innerWidth, innerHeight, (this.inset.r - this.inset.l) / 2, this.inset.b / 2, innerWidth, innerHeight);
+      cam.setViewOffset(innerWidth, innerHeight, (this.inset.r - this.inset.l) / 2, (this.inset.b - 58) / 2, innerWidth, innerHeight);
     }
     cam.updateMatrixWorld();
   }

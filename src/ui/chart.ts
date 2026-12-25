@@ -5,7 +5,7 @@ export interface Line { pts: [number, number][]; kind: 'mine' | 'stock' | 'limit
 export interface Pane { title: string; tip?: string; height: number; max: number; ticks: number[]; unit: string; lines: Line[]; min?: number; fill?: boolean }
 export interface ChartSpec { width: number; x: [number, number]; xTicks: number[]; xLabel: string; panes: Pane[]; read: (x: number) => string; idle: string; mark?: { x: number; label: string } }
 
-export const L = 34, R = 8, GAP = 23, FOOT = 30;
+export const L = 34, R = 8, GAP = 23, FOOT = 34;
 export function niceTicks(max: number, count = 3): number[] {
   const raw = max / count, p = 10 ** Math.floor(Math.log10(raw)), k = raw / p;
   const step = (k > 5 ? 10 : k > 2 ? 5 : k > 1 ? 2 : 1) * p;
