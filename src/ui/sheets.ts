@@ -74,7 +74,7 @@ export function helpSheet(close: () => void): HTMLElement {
     h('div', { class: 'foot' }, h('button', { class: 'btn go', onclick: close }, 'Got it')));
 }
 
-export function menuSheet(o: { close: () => void; quit: () => void; help: () => void; quality: (q: Quality) => void }): HTMLElement {
+export function menuSheet(o: { close: () => void; quit: () => void; help: () => void; mind: (() => void) | null; quality: (q: Quality) => void }): HTMLElement {
   const stats = h('button', { class: 'btn small', 'aria-pressed': String(settings.showStats), onclick: () => {
     saveSettings({ showStats: !settings.showStats });
     stats.textContent = settings.showStats ? 'Hide graphics load' : 'Show graphics load';
@@ -82,7 +82,7 @@ export function menuSheet(o: { close: () => void; quit: () => void; help: () => 
   return sheet(h('h1', null, 'Paused'),
     h('div', { class: 'cols' }, qualityPicker(o.quality), h('div', null, h('div', { class: 'cap' }, 'Video memory, triangles and frame time'), stats)),
     h('p', { class: 'dim' }, 'The match is saved at the start of every sol, so you can close the page and come back.'),
-    h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: o.help }, 'How to play'), h('button', { class: 'btn', onclick: o.quit }, 'Leave match'), h('button', { class: 'btn go', onclick: o.close }, 'Back to it')));
+    h('div', { class: 'foot' }, o.mind ? h('button', { class: 'btn', onclick: o.mind }, "Karst's mind") : null, h('button', { class: 'btn', onclick: o.help }, 'How to play'), h('button', { class: 'btn', onclick: o.quit }, 'Leave match'), h('button', { class: 'btn go', onclick: o.close }, 'Back to it')));
 }
 
 function headline(r: TurnReport): string {
@@ -98,9 +98,9 @@ function headline(r: TurnReport): string {
   return s[0].toUpperCase() + s.slice(1);
 }
 
-export function reportSheet(m: MatchState, r: TurnReport, o: { next: () => void; again: () => void; mind?: HTMLElement | null }): HTMLElement {
+export function reportSheet(m: MatchState, r: TurnReport, o: { next: () => void; again: () => void; mind: HTMLElement }): HTMLElement {
   const e = r.econ[0];
-  const read = r.readHit[0], theirs = r.readHit[1];
+  const read = r.readHit[0];
   return sheet(
     h('h1', null, headline(r)),
     h('div', { class: 'cols' },
@@ -111,13 +111,13 @@ export function reportSheet(m: MatchState, r: TurnReport, o: { next: () => void;
         kv('Methane made', `${n0(e.methane)} kg`), kv('Fuelling rovers', `−${n0(e.refuelled)} kg`), e.toAscent ? kv('Into the rocket', `−${n0(e.toAscent)} kg`) : null,
         kv('Left in the tank', `${n0(m.sides[0].ch4)} kg`), kv('Parts in store', n0(m.sides[0].parts)),
         kv('Workshop', e.built === 'solar' ? 'solar array added' : e.built ? `${e.built} rolled out` : r.orders[0].build ? 'not enough parts' : 'nothing ordered', e.built || !r.orders[0].build ? '' : 'warn')),
-      o.mind ?? h('div', null, h('h2', null, 'Who read whom'),
-        h('p', { style: 'margin:4px 0 8px' }, r.orders[0].read ? h('span', null, 'You expected them at ', h('b', null, r.orders[0].read), read === null ? '. They stayed home.' : read ? '. Right, and your aim was sharper there.' : '. They went elsewhere.') : 'You named no site this sol, so there was nothing to gain.'),
-        h('p', { style: 'margin:0' }, r.orders[1].read ? h('span', null, 'They expected you at ', h('b', null, r.orders[1].read), theirs === null ? '. You stayed home.' : theirs ? h('span', { class: 'warn' }, '. Right, and they shot better for it.') : '. You were not there.') : 'They made no guess.'))),
+      h('div', null, h('h2', null, 'Your read'),
+        h('p', { style: 'margin:4px 0 8px' }, r.orders[0].read ? h('span', null, 'You expected them at ', h('b', null, r.orders[0].read), read === null ? '. They stayed home.' : read ? '. Right, and your aim was sharper there.' : '. They went elsewhere.') : 'You named no site this sol. Naming the right one makes your rovers near it shoot 30% better.'))),
+    o.mind,
     h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: o.again }, 'Watch again'), h('button', { class: 'btn go', onclick: o.next }, m.winner !== null ? 'See how it ended' : `Plan sol ${m.turn}`)));
 }
 
-export function endSheet(m: MatchState, history: TurnReport[], o: { fresh: () => void; title: () => void; again: () => void }): HTMLElement {
+export function endSheet(m: MatchState, history: TurnReport[], o: { fresh: () => void; title: () => void; again: () => void; mind: () => void }): HTMLElement {
   const w = m.winner!;
   const kills = (s: Side) => history.reduce((n, r) => n + r.lost[s === 0 ? 1 : 0].length, 0);
   const reads = (s: Side) => {
@@ -135,7 +135,7 @@ export function endSheet(m: MatchState, history: TurnReport[], o: { fresh: () =>
         row('Reads that were right', reads(0), reads(1)),
         row('Methane made', `${n0(history.reduce((n, r) => n + r.econ[0].methane, 0))} kg`, `${n0(history.reduce((n, r) => n + r.econ[1].methane, 0))} kg`),
         row('Rocket', pct(m.sides[0].ascent / ASCENT_GOAL), pct(m.sides[1].ascent / ASCENT_GOAL)))),
-    h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: o.again }, 'Watch the last battle'), h('button', { class: 'btn', onclick: o.title }, 'Title'), h('button', { class: 'btn go', onclick: o.fresh }, 'New match')));
+    h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: o.mind }, "Karst's mind"), h('button', { class: 'btn', onclick: o.again }, 'Watch the last battle'), h('button', { class: 'btn', onclick: o.title }, 'Title'), h('button', { class: 'btn go', onclick: o.fresh }, 'New match')));
 }
 
 function claimChart(history: TurnReport[], m: MatchState): HTMLElement {

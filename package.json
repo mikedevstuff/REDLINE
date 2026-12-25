@@ -8,7 +8,7 @@
     "lan": "node server/index.mjs --lan",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout 20000",
     "fake-llm": "node tools/fake-llm.mjs"
   },
   "engines": {

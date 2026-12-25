@@ -235,7 +235,13 @@ function evaluate(state: MatchState, side: Side): number {
   return score(side) - score(foe);
 }
 
-export interface PlanInfo { orders: Orders; score: number; tried: number }
+export interface PlanInfo {
+  orders: Orders;
+  score: number;
+  tried: number;
+  /** The best plan that sends at least two rovers somewhere else. */
+  second?: Orders;
+}
 
 const EFFORT: Record<AiLevel, { mine: number; theirs: number; spice: number; polish: number }> = {
   easy: { mine: 1, theirs: 0, spice: 2.6, polish: 0 },
@@ -252,6 +258,7 @@ export function planTurn(view: SideView, level: AiLevel, salt = ''): PlanInfo {
   const foeView = viewFor(belief, foe);
   const replies = Array.from({ length: effort.theirs }, (_, i) => draft(foeView, MOODS[i % MOODS.length], rng, 0.4));
   let best: PlanInfo | null = null;
+  const all: { orders: Orders; score: number }[] = [];
   let tried = 0;
   const seen = new Set<string>();
   const consider = (orders: Orders) => {
@@ -268,6 +275,7 @@ export function planTurn(view: SideView, level: AiLevel, salt = ''): PlanInfo {
       worst = Math.min(worst, v);
     }
     const score = 0.7 * (sum / replies.length) + 0.3 * worst;
+    all.push({ orders, score });
     if (!best || score > best.score) best = { orders, score, tried };
   };
   for (let i = 0; i < effort.mine; i++) consider(draft(view, MOODS[i % MOODS.length], rng, i < MOODS.length ? 0.15 : effort.spice));
@@ -280,5 +288,8 @@ export function planTurn(view: SideView, level: AiLevel, salt = ''): PlanInfo {
     const base: Orders = best!['orders'];
     consider({ ...base, units: { ...base.units, [u.id]: order } });
   }
-  return best!;
+  const top = best!['orders'] as Orders;
+  const apart = (o: Orders) => Object.keys(o.units).filter((id) => o.units[id].to !== top.units[id]?.to).length;
+  const second = all.filter((x) => apart(x.orders) >= Math.min(2, movers.length)).sort((a, b) => b.score - a.score)[0]?.orders;
+  return { ...best!, second };
 }

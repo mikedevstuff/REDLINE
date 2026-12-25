@@ -19,12 +19,17 @@ import { Tags } from './ui/tags';
 import { BattleView } from './ui/battleview';
 import { endSheet, helpSheet, menuSheet, reportSheet, titleScreen } from './ui/sheets';
 import { h, initTips, n0 } from './ui/dom';
+import { commanderButton, mindLog, mindPanel, pickerSheet, waitingSheet } from './ui/mind';
+import { MindTurn, Staff, blankMind, think } from './mind/think';
+import { Memory, newMemory, plainRadio, remember } from './mind/memory';
+import { TEMPERS } from './mind/brief';
+import { ask } from './mind/client';
+import { Rng } from './sim/rng';
 
 type Phase = 'title' | 'plan' | 'battle' | 'report' | 'end';
-interface Saved { v: 1; match: MatchState; difficulty: Difficulty; orders: Orders; history: SavedReport[] }
+interface Saved { v: 1; match: MatchState; difficulty: Difficulty; orders: Orders; history: SavedReport[]; memory?: Memory; minds?: MindTurn[] }
 /** History without the bulky recordings. */
 type SavedReport = Omit<TurnReport, 'battle'> & { battle?: TurnReport['battle'] };
-interface EnemyPlan { orders: Orders }
 
 const SAVE = 'redline.match';
 const TITLE_SEED = 'opening';
@@ -50,8 +55,10 @@ class App {
   private report: TurnReport | null = null;
   private ownersBefore: Record<string, Side | null> = {};
   private battleView: BattleView | null = null;
-  private enemy: Promise<EnemyPlan> | null = null;
-  private enemyReady = false;
+  /** Karst's planning for one sol. It starts while the player reads the report, to hide the wait. */
+  private enemy: { turn: number; match: MatchState; promise: Promise<MindTurn>; done: MindTurn | null; stop: AbortController; model: string | null; began: number; tokens: number; musing: boolean; attempt: number } | null = null;
+  private memory: Memory = newMemory();
+  private minds: MindTurn[] = [];
   private overlay: HTMLElement | null = null;
   private paths = new Map<string, { path: Point[]; time: number }>();
   private sightOn = false;
@@ -109,6 +116,8 @@ class App {
 
   title(): void {
     this.phase = 'title';
+    this.enemy?.stop.abort();
+    this.enemy = null;
     this.match = createMatch({ seed: TITLE_SEED });
     this.field.load(this.match);
     this.field.setRibbons([]);
@@ -121,9 +130,14 @@ class App {
     this.rig.go({ x: u.x - 8, z: u.z - 22, yaw: 2.5, pitch: 0.1, dist: 86 }, true);
     this.clearUi();
     const saved = recall<Saved>(SAVE);
+    const who = commanderButton(() => this.open(pickerSheet(() => {
+      this.close();
+      void who.look();
+    })));
+    void who.look();
     root.append(...titleScreen({
       canContinue: saved?.v === 1 && saved.match.winner === null ? `Continue, sol ${saved.match.turn}` : null,
-      start: () => this.newMatch(), resume: () => this.resume(), help: () => this.openHelp(), quality: (q) => this.setQuality(q), extras: [], options: [],
+      start: () => this.newMatch(), resume: () => this.resume(), help: () => this.openHelp(), quality: (q) => this.setQuality(q), extras: [], options: [who.el],
     }));
   }
 
@@ -137,6 +151,8 @@ class App {
     this.difficulty = settings.difficulty;
     this.match = createMatch({ seed, handicap: [1, HANDICAP[this.difficulty]] });
     this.history = [];
+    this.memory = newMemory();
+    this.minds = [];
     this.planView = null;
     this.orders = emptyOrders();
     this.field.load(this.match);
@@ -150,13 +166,15 @@ class App {
     this.difficulty = s.difficulty;
     this.orders = s.orders;
     this.history = s.history as TurnReport[];
+    this.memory = s.memory ?? newMemory();
+    this.minds = s.minds ?? [];
     this.field.load(this.match);
     this.planPhase(true);
   }
 
   private save(): void {
     const slim = this.history.map(({ battle: _drop, ...r }) => r);
-    store(SAVE, this.match.winner === null ? ({ v: 1, match: this.match, difficulty: this.difficulty, orders: this.orders, history: slim } satisfies Saved) : null);
+    store(SAVE, this.match.winner === null ? ({ v: 1, match: this.match, difficulty: this.difficulty, orders: this.orders, history: slim, memory: this.memory, minds: this.minds } satisfies Saved) : null);
   }
 
   private planPhase(first = false): void {
@@ -175,15 +193,7 @@ class App {
     if (first) this.rig.go(this.overview(), true);
     else this.rig.go(this.planView ?? this.overview());
     this.save();
-    this.enemyReady = false;
-    const turn = this.match.turn, match = this.match;
-    this.enemy = this.askEnemy().then((p) => {
-      if (this.match === match && match.turn === turn) {
-        this.enemyReady = true;
-        if (this.phase === 'plan') this.hud.refreshCommit();
-      }
-      return p;
-    });
+    this.startEnemy();
     this.hud = new Hud(this as never);
     this.hud.mount(root);
     this.drawOrders();
@@ -196,9 +206,32 @@ class App {
   /** Where the player left the camera while planning, to come back to. */
   private planView: { x: number; z: number; yaw: number; pitch: number; dist: number } | null = null;
 
-  private async askEnemy(): Promise<EnemyPlan> {
-    const plan = await builtInPlan(viewFor(this.match, 1), this.difficulty);
-    return { orders: plan.orders };
+  /** Sets Karst planning this sol, unless it already is. */
+  private startEnemy(): void {
+    const match = this.match, turn = match.turn;
+    if (this.enemy?.match === match && this.enemy.turn === turn) return;
+    this.enemy?.stop.abort();
+    const who = settings.commander, stop = new AbortController();
+    const job: NonNullable<App['enemy']> = { turn, match, promise: null as never, done: null, stop, model: who?.model ?? null, began: Date.now(), tokens: 0, musing: false, attempt: 1 };
+    const view = viewFor(match, 1), seed = new Rng(`${match.seed}:radio:${turn}`);
+    const alone = (staff: Staff): MindTurn => blankMind(turn, staff.best);
+    job.promise = (async () => {
+      const staff = await builtInPlan(view, this.difficulty);
+      const mind = who ? await think({
+        who: { engine: who.engine, model: who.model }, view, memory: this.memory, staff, ask, advice: settings.advice, think: settings.think, timeoutMs: settings.patience * 60000, signal: stop.signal,
+        temper: new Rng(match.seed + ':temper').int(TEMPERS.length),
+        progress: (tokens, musing, attempt) => Object.assign(job, { tokens, musing, attempt }),
+      }) : alone(staff);
+      // Every sol has a voice on the radio, whoever is planning.
+      mind.radio ||= plainRadio(this.memory, turn, 1, match.sides[1].claim - match.sides[0].claim, (n) => seed.int(n));
+      job.done = mind;
+      if (this.enemy === job && this.phase === 'plan') this.hud.refreshCommit();
+      return mind;
+    })();
+    this.enemy = job;
+  }
+  private get thinking(): boolean {
+    return !!this.enemy?.model && !this.enemy.done;
   }
 
   /** Rovers still on their way keep going. Everyone else waits for a new order. */
@@ -267,7 +300,19 @@ class App {
     this.openMenu();
   }
   enemyLine(): string {
-    return this.enemyReady ? 'Karst has sealed its orders' : 'Karst is planning';
+    const e = this.enemy;
+    if (e?.done) return 'Karst has sealed its orders';
+    return e?.model ? `${e.model} is planning` : 'Karst is planning';
+  }
+  radio(): string {
+    return this.enemy?.done?.radio ?? '';
+  }
+  private waitLine(): string {
+    const e = this.enemy;
+    if (!e) return '';
+    const s = Math.floor((Date.now() - e.began) / 1000), clock = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (!e.tokens) return `${clock}, waiting for its first word`;
+    return `${clock}, ${e.tokens} tokens ${e.musing ? 'of thinking' : 'written'}${e.attempt > 1 ? ', second try' : ''}`;
   }
 
   private clickSite(id: string): void {
@@ -356,12 +401,27 @@ class App {
     if (this.phase !== 'plan' || this.busy || !this.enemy) return;
     this.busy = true;
     try {
-      const plan = await this.enemy;
-      if (this.phase !== 'plan') return;
+      const job = this.enemy;
+      if (!job.done && job.model) {
+        let back = false;
+        this.open(waitingSheet({ model: job.model, status: () => this.waitLine(), giveUp: () => job.stop.abort(), back: () => {
+          back = true;
+          this.close();
+        } }));
+        const sheet = this.overlay;
+        while (!job.done && !back && this.overlay === sheet) await Promise.race([job.promise, new Promise((r) => setTimeout(r, 150))]);
+        if (this.overlay === sheet) this.close();
+        if (!job.done) return;
+      }
+      const plan = await job.promise;
+      if (this.phase !== 'plan' || this.enemy !== job) return;
       this.ownersBefore = Object.fromEntries(Object.entries(this.match.sites).map(([k, v]) => [k, v.owner]));
       this.report = resolveTurn(this.match, [this.orders, plan.orders]);
       this.planView = this.rig.view;
       this.history.push(this.report);
+      this.minds.push(plan);
+      this.memory.radio.push({ turn: this.report.turn, from: 'me', text: plan.radio });
+      remember(this.memory, this.report, 1);
       this.save();
       this.startBattle();
     } finally {
@@ -417,8 +477,10 @@ class App {
     renderTop(top, this.match, () => this.openMenu());
     root.append(top, reportSheet(this.match, this.report!, {
       next: () => (this.match.winner !== null ? this.showEnd() : this.planPhase()),
-      again: () => this.replay(),
+      again: () => this.replay(), mind: mindPanel(this.report!, this.minds[this.minds.length - 1], () => this.openMind()),
     }));
+    // Karst starts on the next sol now, while the player reads.
+    if (this.match.winner === null) this.startEnemy();
     this.focusFirst();
   }
   private replay(): void {
@@ -438,7 +500,7 @@ class App {
       const hq = site(HQ[w === 1 ? 1 : 0]);
       this.rig.go({ x: hq.x, z: hq.z, dist: 190, pitch: 0.2, yaw: 2.36 + (w === 1 ? 0.5 : 0) }, true);
     }
-    root.append(endSheet(this.match, this.history, { fresh: () => this.newMatch(), title: () => this.title(), again: () => this.replay() }));
+    root.append(endSheet(this.match, this.history, { fresh: () => this.newMatch(), title: () => this.title(), again: () => this.replay(), mind: () => this.openMind() }));
     this.focusFirst();
   }
   private focusFirst(): void {
@@ -462,9 +524,12 @@ class App {
   private openHelp(): void {
     this.open(helpSheet(this.close));
   }
+  private openMind(): void {
+    this.open(mindLog(this.minds, this.history, this.close));
+  }
   private openMenu(): void {
     this.field.playing = false;
-    this.open(menuSheet({ close: this.close, quit: () => this.title(), help: () => this.openHelp(), quality: (q) => this.setQuality(q) }));
+    this.open(menuSheet({ close: this.close, quit: () => this.title(), help: () => this.openHelp(), mind: this.minds.length ? () => this.openMind() : null, quality: (q) => this.setQuality(q) }));
   }
 
   private key(e: KeyboardEvent): void {
@@ -502,6 +567,8 @@ class App {
   private targetFps(): number {
     if (document.hidden) return 1;
     if (this.fpsCap) return this.fpsCap;
+    // The model needs the graphics card more than the picture does. Quicker while the camera is being moved.
+    if (this.thinking && this.phase !== 'battle') return performance.now() - this.rig.lastInput < 700 ? 24 : 8;
     return this.stage.settings.fps;
   }
 

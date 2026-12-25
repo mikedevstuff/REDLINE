@@ -22,6 +22,8 @@ export interface HudHost {
   execute(): void;
   menu(): void;
   enemyLine(): string;
+  /** The newest message from Karst, once it has arrived. */
+  radio(): string;
 }
 
 /** Everything on screen while giving orders. */
@@ -31,6 +33,7 @@ export class Hud {
   private strip = h('section', { class: 'strip', 'aria-label': 'Orders' });
   private base = h('section', { class: 'panel base', 'aria-label': 'Base' });
   private commit = h('section', { class: 'commit' });
+  private radio = h('p', { class: 'radio', role: 'status' });
   private flow = h('div');
   private outs: Record<string, HTMLOutputElement> = {};
   private sliders: Record<string, HTMLInputElement> = {};
@@ -42,7 +45,7 @@ export class Hud {
 
   mount(root: HTMLElement): void {
     this.buildBase();
-    root.append(this.top, this.fleet, this.base, this.strip, this.commit);
+    root.append(this.top, this.radio, this.fleet, this.base, this.strip, this.commit);
     this.refresh();
   }
 
@@ -51,7 +54,7 @@ export class Hud {
     this.renderFleet();
     this.renderStrip();
     this.refreshBase();
-    this.renderCommit();
+    this.refreshCommit();
     this.refreshTags();
   }
 
@@ -97,6 +100,10 @@ export class Hud {
   }
   refreshCommit(): void {
     this.renderCommit();
+    const said = this.host.radio();
+    if (this.radio.dataset.said === said) return;
+    this.radio.dataset.said = said;
+    fill(this.radio, said ? [h('b', { class: 'them' }, 'Karst '), `“${said}”`] : []);
   }
 
   // ------------------------------------------------------------ base and chemistry
