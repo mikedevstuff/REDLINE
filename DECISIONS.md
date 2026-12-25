@@ -47,3 +47,18 @@ Newest at the bottom of each section. One or two lines each.
 - **Speed on a 35% hill replaced top speed.** Every design had about the same top speed, so the number taught nothing.
 - **The test drive is a real battle run** on a fixed course against the stock design, using the same rules as a match.
 - **Neither side is favored:** 144 AI matches with stock rovers ended 70 to 74.
+- **An overheated rover really makes less power,** so it also burns less and cools. It drops to 38%, then as low as 12% if the
+  coolant keeps climbing.
+- **The test drive stops at the foot of the hill.** Mars has so little gravity that a run-up carried weak rovers over the top.
+- **Nobody starts in debt.** If the starting parts cannot pay for a dear fleet, its last rovers stay behind.
+
+## Model Lab
+- **By default a rover with no legal order holds still,** so the results measure the model and not the built-in AI filling in.
+  A switch turns the filling back on. Models with different settings are listed as different commanders.
+- **Both sides get equal power,** whatever the difficulty, and every seed is played twice with the sides swapped.
+- **Elo comes from all matches at once** (a Bradley-Terry fit), so the order they were played in does not matter. The
+  built-in AI on normal is fixed at 1000. The fit leans slightly towards 1000, so two lucky wins do not look like genius.
+- **Every rate shows its sample size and a 95% range** (Wilson's), and the page says so when there are too few matches.
+- **Right predictions are shown beside blind guessing,** because a side visits several sites a sol.
+- **The 3D view shuts down in the Lab** and hands its memory back, so a model has the graphics card to itself.
+- **A series stops itself** if the model's program disappears or three sols in a row get no answer. An unfinished match is not counted.

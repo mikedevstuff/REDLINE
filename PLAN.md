@@ -6,7 +6,7 @@ A new session should read CLAUDE.md (the brief), this file, then DECISIONS.md.
 - [x] Step 1: World, turn loop, full match against the built-in AI (built; review in REVIEWS.md)
 - [x] Step 2: Enemy Mind (built and reviewed)
 - [ ] Step 3: Garage (built, waiting for its review)
-- [ ] Step 4: Model Lab
+- [ ] Step 4: Model Lab (built, waiting for its review)
 - [ ] Step 5: Sound, cinematic camera, guided first match
 - [ ] Final review (same model as builder), fix top five, README
 
@@ -20,6 +20,7 @@ A new session should read CLAUDE.md (the brief), this file, then DECISIONS.md.
   (what it remembers), `think` (ask, check, ask once more, fill gaps). `server/engines.mjs` talks to the three programs.
 - Garage: `src/sim/vehicle.ts` (formulas), `src/sim/proving.ts` (test drive), `src/game/workshop.ts` (saved designs),
   `src/ui/garage.ts`, `src/ui/proving.ts`, `src/ui/chart.ts`, `src/render/garage.ts`, `src/render/cutaway.ts`.
+- Model Lab: `src/lab/series.ts` (plays matches with no graphics), `src/lab/stats.ts` (win rate, Elo, CSV), `src/ui/lab.ts`.
 - `npm run fake-llm` starts stand-ins for Ollama, LM Studio and llama.cpp with well and badly behaved "models".
 - Add `?fps=1` to the address when testing in a browser here. Without it the software renderer starves everything else.
 

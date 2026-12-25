@@ -85,6 +85,7 @@ export class LabUi {
       const next = choices.get(sel.value);
       if (next) this.pick[i] = { ...next };
       this.drawSetup();
+      this.drawResults();
     } }, h('optgroup', { label: 'Built-in AI' }, AI.map((x) => h('option', { value: `ai:${(x as { ai: string }).ai}` }, `Built-in AI, ${(x as { ai: string }).ai}`))), groups) as HTMLSelectElement;
     sel.value = value;
     const flag = (k: 'think' | 'advice', text: string, tip: string) => {
@@ -92,6 +93,7 @@ export class LabUi {
       const box = h('input', { type: 'checkbox', disabled: !!this.run, onchange: () => {
         p[k] = box.checked;
         this.drawSetup();
+        this.drawResults();
       } }) as HTMLInputElement;
       box.checked = !!p[k];
       return h('label', { class: 'lcheck', tip }, box, text);
@@ -120,6 +122,7 @@ export class LabUi {
           seg('If a model gives no legal order', [['hold', 'Rover holds', 'Measures the model alone. A model that writes nonsense loses.'], ['ai', 'Built-in AI steps in', 'As in the real game. Results then mix the model’s skill with the built-in AI’s.']], () => s.gaps, (v) => {
             s.gaps = v;
             this.drawSetup();
+            this.drawResults();
           }),
           seg('Give up on a sol after', [['1', '1 min'], ['3', '3 min'], ['10', '10 min']], () => String(s.patienceMin) as '1' | '3' | '10', (v) => (s.patienceMin = +v))) : null],
       h('p', { class: 'dim lsmall' }, 'Every seed is played twice with the sides swapped, so neither commander gets the better ground.', models === 2 ? ' Two models take turns. If both do not fit in video memory together, each sol waits for them to swap.' : '', estimate ? ` About ${estimate} at the speed measured so far.` : ''),
@@ -174,7 +177,7 @@ export class LabUi {
       });
     } catch (e) {
       const played = run.rows.filter(Boolean).length;
-      this.note = run.stop.signal.aborted ? `Stopped. ${played ? `${played} finished match${played > 1 ? 'es' : ''} kept.` : 'No match had finished.'}` : `${(e as Error).message} ${played ? `${played} finished match${played > 1 ? 'es are' : ' is'} kept.` : 'Nothing was recorded.'}`;
+      this.note = run.stop.signal.aborted ? `Stopped. ${played ? `${played} finished match${played > 1 ? 'es' : ''} kept.` : 'No match had finished.'}` : `${(e as Error).message.replace(/[.\s]*$/, '.')} ${played ? `${played} finished match${played > 1 ? 'es are' : ' is'} kept.` : 'Nothing was recorded.'}`;
     }
     this.run = null;
     this.draw();
@@ -220,8 +223,8 @@ export class LabUi {
       this.list.hidden = true;
       return;
     }
-    const all = standings(rows), r = this.last;
-    fill(this.head, r && r.rows.some(Boolean) ? this.verdict(r.a.key, r.b.key) : null);
+    const all = standings(rows);
+    this.drawHead();
     fill(this.board,
       h('div', { class: 'lbar' }, h('h2', null, 'Everyone so far'), h('span', { class: 'dim' }, `${n0(rows.length)} match${rows.length > 1 ? 'es' : ''}`), h('span', { class: 'grow' }),
         h('button', { class: 'btn small', onclick: () => this.save('redline-lab-standings.csv', standingsCsv(all, this.label)) }, 'Save table as CSV'),
@@ -235,12 +238,20 @@ export class LabUi {
       h('tbody', null, rows.slice(-40).reverse().map((g) => h('tr', null,
         [g.series.slice(1), g.seed, this.label(g.sides[0].key), this.label(g.sides[1].key), g.winner === 'draw' ? 'Draw' : this.label(g.sides[g.winner].key), ENDING[g.reason] ?? g.reason, g.sols, `${g.sides[0].claim} to ${g.sides[1].claim}`].map((t) => h('td', null, t)))))))));
   }
+  /** The chosen pair's record against each other, if they have met. */
+  private drawHead(): void {
+    const [a, b] = this.pair();
+    fill(this.head, a !== b && headToHead(this.saved.rows, a, b).games ? this.verdict(a, b) : null);
+  }
+  private pair(): [string, string] {
+    return this.run ? [this.run.a.key, this.run.b.key] : [contender(this.pick[0], this.set).key, contender(this.pick[1], this.set).key];
+  }
   private verdict(a: string, b: string): HTMLElement {
     const x = headToHead(this.saved.rows, a, b), s = x.score, A = this.label(a), B = this.label(b);
     const sure = s.lo > 0.5 ? `${A} is the stronger commander here.` : s.hi < 0.5 ? `${B} is the stronger commander here.` : x.games < 20 ? 'Too few matches to say who is stronger.' : 'Too close to call.';
     return h('div', { class: 'lverdict' },
       h('p', { class: 'lscore' }, h('b', null, `${x.a + x.draws / 2} to ${x.b + x.draws / 2}`), ` ${A} against ${B}`),
-      h('p', null, h('b', null, sure), ` ${x.games} matches put ${A}’s true win rate between ${pct(s.lo)} and ${pct(s.hi)}. It won ${x.asMeridian[0]} of ${x.asMeridian[1]} as Meridian and ${x.asKarst[0]} of ${x.asKarst[1]} as Karst.`));
+      h('p', null, h('b', null, sure), ` ${x.games} matches between them put ${A}’s true win rate between ${pct(s.lo)} and ${pct(s.hi)}. It won ${x.asMeridian[0]} of ${x.asMeridian[1]} as Meridian and ${x.asKarst[0]} of ${x.asKarst[1]} as Karst.`));
   }
   private armed = 0;
   private clearButton(): HTMLElement {
@@ -276,7 +287,7 @@ export class LabUi {
     const none = (why: string) => h('td', { class: 'dim lnone' }, why);
     const rate = (r: Rate, max: number, tip: string, zero: string, base?: number) => (!r.n ? none(zero) : cell(pct(r.p), `n ${n0(r.n)}`, bar(r.p / max, r.lo / max, r.hi / max, base === undefined || Number.isNaN(base) ? null : base / max), tip));
     const head = (name: string, tip: string, a: string, m: string, z: string) => h('th', { tip }, name, h('div', { class: 'laxis' }, h('span', null, a), h('span', null, m), h('span', null, z)));
-    const now = new Set(this.last ? [this.last.a.key, this.last.b.key] : []);
+    const now = new Set(this.pair());
     return h('div', { class: 'lscroll' }, h('table', { class: 'lboardt' },
       h('thead', null, h('tr', null, h('th', null, 'Commander'),
         head('Win rate', '<b>Win rate</b> <code>wins / matches</code><p>A draw counts half. It depends on who the opponents were, so compare commanders by Elo when they have met different ones. The thin line is Wilson’s 95% interval.</p>', '0', '50', '100%'),
