@@ -114,7 +114,7 @@ export function mindPanel(r: TurnReport, mind: MindTurn, more: (() => void) | nu
       h('div', null, h('div', { class: 'cap' }, 'It expected you at'), h('p', { class: 'big them' }, read ?? 'nowhere in particular'), mind.why && mind.ownRead ? h('p', { class: 'dim' }, mind.why) : null),
       h('div', null, h('div', { class: 'cap' }, 'You went to'), h('p', { class: 'big us' }, went.length ? went.map(([s]) => s).join(', ') : 'nowhere'), h('p', { class: hit ? 'warn' : 'dim' }, verdict)),
       h('div', null, h('div', { class: 'cap' }, 'Its plan'), mind.plan ? h('p', null, mind.plan) : null,
-        h('ul', { class: 'plain' }, theirs.map(([id, o]) => h('li', null, h('b', null, id), ' ', orderText(o), mind.model && mind.filled.includes(id) ? h('span', { class: 'dim', tip: 'The model gave no usable order for this rover, so the built-in AI did.' }, ' (built-in AI)') : ''))))),
+        h('ul', { class: 'plain' }, theirs.map(([id, o]) => h('li', null, h('b', null, id), ' ', orderText(o), mind.model && mind.filled.includes(id) ? h('span', { class: 'dim', tip: 'The model gave no usable order for this rover, so the built-in AI did.' }, ' (built-in AI)') : mind.ownIdeas?.includes(id) ? h('span', { class: 'them', tip: 'This differs from both plans its staff offered.' }, ' (its own idea)') : ''))))),
     mind.model && (mind.error || mind.illegal) ? h('p', { class: 'warn' }, [mind.error, mind.illegal ? `${mind.illegal} of its ${mind.checked} orders broke the rules${mind.attempts > 1 ? ', and it was asked again' : ''}.` : ''].filter(Boolean).join(' ')) : null,
     more ? h('button', { class: 'btn small', onclick: more }, mind.model ? 'Read its briefing and reply' : 'Earlier sols') : null);
 }

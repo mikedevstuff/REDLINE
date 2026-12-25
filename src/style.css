@@ -38,7 +38,7 @@ h1, h2, h3, .cap, .num { font-family: var(--head); font-weight: 600; margin: 0; 
 #tip p { margin: 6px 0 0; }
 
 /* ---- top bar */
-.top { position: absolute; left: 0; right: 0; top: 0; height: 58px; display: grid; grid-template-columns: 1fr minmax(360px, 560px) 1fr; align-items: center; gap: 18px; padding: 0 16px; background: linear-gradient(rgba(16, 10, 7, 0.86), rgba(16, 10, 7, 0.5) 70%, transparent); }
+.top { position: absolute; left: 0; right: 0; top: 0; height: 58px; display: grid; grid-template-columns: 1fr minmax(360px, 560px) 1fr; align-items: center; gap: 18px; padding: 0 16px; background: linear-gradient(rgba(16, 10, 7, 0.92), rgba(16, 10, 7, 0.74) 72%, rgba(16, 10, 7, 0)); }
 .top .left { display: flex; align-items: center; gap: 18px; white-space: nowrap; }
 .top .right { display: flex; align-items: center; gap: 14px; justify-content: flex-end; white-space: nowrap; }
 .sol { font-family: var(--head); font-size: 22px; }

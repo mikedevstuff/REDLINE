@@ -23,6 +23,8 @@ export interface MindTurn {
   filled: string[];
   /** The model named a site itself, so its prediction counts. */
   ownRead: boolean;
+  /** Rovers whose orders match neither of the staff's ideas. Only known when staff advice was given. */
+  ownIdeas?: string[];
   attempts: number;
   problems: string[];
   /** Orders looked at and orders refused, over all attempts. */
@@ -126,6 +128,7 @@ export async function think(o: ThinkOptions): Promise<MindTurn> {
   out.orders = mergeOrders(good, staff.best);
   out.filled = Object.keys(out.orders.units).filter((id) => !(id in good.units));
   out.ownRead = !!good.read;
+  if (o.advice) out.ownIdeas = Object.entries(good.units).filter(([id, u]) => !staff.options.some((s) => s.units[id]?.do === u.do && (s.units[id]?.to === u.to || u.do === 'hold'))).map(([id]) => id);
   out.tps = out.tokens ? speed / out.tokens : 0;
   out.ms = Date.now() - began;
   return out;

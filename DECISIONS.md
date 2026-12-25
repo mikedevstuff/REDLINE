@@ -12,6 +12,12 @@ Newest at the bottom of each section. One or two lines each.
   know what is about to happen.
 - **Time is compressed.** One battle second stands for about one minute of driving, for fuel and heat.
 - **Rovers are drawn larger than life** (about 2x) so they read from command height.
+- **Staff advice.** The model is shown the built-in AI's two best plans and may use, mix or ignore them. Small models
+  then put up a fight, and the Mind panel marks which orders were the model's own idea. It can be switched off, and is
+  off in the Model Lab, where the point is to measure the model itself.
+- **Karst starts thinking while you read the report,** not when planning begins. That hides more of the wait.
+- **The first commander is the built-in AI** until you pick a model, but the title screen says when models are found.
+- **Commanders have a temperament,** chosen by the match seed, so the radio does not always sound the same.
 
 ## Technical
 - **The built game is committed in `dist/`** and the server has no dependencies, so playing needs only Node.js: no
@@ -23,3 +29,9 @@ Newest at the bottom of each section. One or two lines each.
   That took the busiest frame from 446,000 triangles to about 330,000.
 - **Hard polishes its plan.** Trying more random plans did not make the AI stronger (10 wins in 20). Improving its best
   plan one rover at a time did: 20 wins in 32 against Normal, and 15 in 16 with the 15% extra power Hard also gets.
+- **The model is asked for JSON that fits a schema** listing only real rovers and sites. If the program refuses schemas
+  or thinking switches, the server asks again without them. The reply reader also copes with broken JSON.
+- **Context size is left alone.** Setting it could force a reload and take more video memory. The briefing is about
+  1,100 to 1,600 tokens instead, by the stand-in's estimate.
+- **Giving up really stops the model.** Closing the page or not waiting drops the connection, so the graphics card is freed.
+- **The local server only answers this computer** unless started with `npm run lan`, and then only to devices with the code.

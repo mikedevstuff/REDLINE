@@ -4,7 +4,7 @@ A new session should read CLAUDE.md (the brief), this file, then DECISIONS.md.
 
 ## Status
 - [x] Step 1: World, turn loop, full match against the built-in AI (built; review in REVIEWS.md)
-- [ ] Step 2: Enemy Mind
+- [x] Step 2: Enemy Mind (built; review in REVIEWS.md)
 - [ ] Step 3: Garage
 - [ ] Step 4: Model Lab
 - [ ] Step 5: Sound, cinematic camera, guided first match
@@ -15,6 +15,11 @@ A new session should read CLAUDE.md (the brief), this file, then DECISIONS.md.
 - `server/index.mjs` the local server. `dist/` the built game: run `npx vite build` and commit it with every change.
 - `npm test` runs the rules tests. `node tools/play.mjs [seed] [easy|normal|hard]` plays a match in a real browser
   by clicking, and prints the worst triangles, draw calls and memory (needs `npm start` running and Playwright).
+
+- `src/mind/` the language model commander: `brief` (what it is told), `parse` (reading untidy replies), `memory`
+  (what it remembers), `think` (ask, check, ask once more, fill gaps). `server/engines.mjs` talks to the three programs.
+- `npm run fake-llm` starts stand-ins for Ollama, LM Studio and llama.cpp with well and badly behaved "models".
+- Add `?fps=1` to the address when testing in a browser here. Without it the software renderer starves everything else.
 
 ## This machine (checked 25 Dec 2026)
 Linux, 4 CPU cores, 15 GB RAM, no graphics card. Node 22.24, npm 10.9, git, gh, ffmpeg.
