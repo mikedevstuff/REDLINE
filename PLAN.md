@@ -1,0 +1,55 @@
+# Redline: plan and status
+
+A new session should read CLAUDE.md (the brief), this file, then DECISIONS.md.
+
+## Status
+- [ ] Step 1: World, turn loop, full match against the built-in AI  <- IN PROGRESS
+- [ ] Step 2: Enemy Mind
+- [ ] Step 3: Garage
+- [ ] Step 4: Model Lab
+- [ ] Step 5: Sound, cinematic camera, guided first match
+- [ ] Final review (same model as builder), fix top five, README
+
+## This machine (checked 25 Dec 2026)
+Linux, 4 CPU cores, 15 GB RAM, no graphics card. Node 22.24, npm 10.9, git, gh, ffmpeg.
+Chrome for Testing 159 at /opt/pw-browsers/chromium, driven by the pre-installed Playwright
+(`require('playwright')`). WebGL runs in software, so it is slow: judge looks from stills only.
+
+## The five steps and what "done" means
+
+1. **World, turn loop, built-in AI.** A 3D crater basin; 15 named sites; simultaneous turns; the
+   battle plays in 3D with orbit, pause, scrub and replay; ice -> electrolysis -> Sabatier -> fuel
+   economy; line of sight, supply, dust storms; four ways to win; three difficulties; Shared GPU
+   and High settings. *Done when* a match can be played start to finish in a real browser with no
+   errors, rules tests pass, and the frame stays inside the budgets below.
+2. **Enemy Mind.** Local server finds Ollama / LM Studio / llama.cpp and relays calls; compact
+   briefing; orders + prediction + radio; validate, retry once, built-in AI fills gaps; Mind panel;
+   radio memory; low frame rate while thinking; stand-in model server. *Done when* full matches
+   finish with the stand-in being good, slow, broken, illegal and silent, and no turn ever breaks.
+3. **Garage.** Exploded 3D rover; every part in the brief adjustable; live torque and power curves
+   from real formulas; hover explains formula and battlefield meaning; designs change driving.
+   *Done when* two different designs measurably and visibly drive differently in a battle.
+4. **Model Lab.** Headless matches, any two commanders, same seeds with swapped sides; win rate, Elo,
+   illegal orders, prediction accuracy, tokens/s, sample sizes, CSV. *Done when* a series against the
+   stand-in completes, charts are right, and the CSV opens cleanly.
+5. **Sound, camera, guided match.** Engine sound from actual RPM and load; camera director that picks
+   shots from the known battle timeline; five-minute guided first match. *Done when* a first-time
+   player can finish the guide without outside help.
+
+## Budgets (Shared GPU setting, 1080p)
+| Budget | Limit |
+|---|---|
+| Triangles per frame, shadows included | 350,000 |
+| Draw calls per frame | 150 |
+| Textures and render targets | 150 MB |
+| All video memory (estimate) | under 500 MB |
+| Battle playback work per frame | 2 ms |
+| Working out one whole battle | 250 ms |
+
+## Biggest technical risks
+1. **Small models give bad orders.** Mitigation: short briefing listing legal choices, JSON schema, tolerant
+   parser, one retry with the exact errors, built-in AI fills what is left.
+2. **Cannot measure real frame rate here.** Mitigation: hard budgets checked by a script, adaptive resolution.
+3. **Balance.** Mitigation: rotationally symmetric map, hundreds of automatic matches.
+4. **Looks without assets.** Mitigation: baked long shadows, dust, sky and grading carry the image.
+5. **Real models differ from the stand-in.** Mitigation: follow published APIs, fall back when a feature is refused.
