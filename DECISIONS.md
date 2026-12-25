@@ -19,3 +19,7 @@ Newest at the bottom of each section. One or two lines each.
 - **No UI framework.** Plain TypeScript and CSS.
 - **Terrain shadows are baked on the CPU** when the sun moves (once per turn), so map-wide long shadows cost the
   graphics card almost nothing. Only rovers and structures use a live shadow map.
+- **Two sets of wheels.** Detailed wheels only near the camera; plain drums cast the shadows and stand in far away.
+  That took the busiest frame from 446,000 triangles to about 330,000.
+- **Hard polishes its plan.** Trying more random plans did not make the AI stronger (10 wins in 20). Improving its best
+  plan one rover at a time did: 20 wins in 32 against Normal, and 15 in 16 with the 15% extra power Hard also gets.

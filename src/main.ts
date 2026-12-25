@@ -189,9 +189,9 @@ class App {
     this.drawOrders();
   }
 
-  /** The whole basin, clear of the side panels. */
+  /** From home out to the front line, clear of the side panels. */
   private overview() {
-    return { x: -60, z: 40, yaw: 2.36, pitch: 0.86, dist: 1190 * Math.max(1, 1.7 / this.stage.aspect) };
+    return { x: -258, z: 216, yaw: 2.36, pitch: 0.86, dist: 1330 * Math.max(1, 1.7 / this.stage.aspect) };
   }
   /** Where the player left the camera while planning, to come back to. */
   private planView: { x: number; z: number; yaw: number; pitch: number; dist: number } | null = null;
@@ -483,6 +483,7 @@ class App {
         this.select(list[(i + (e.shiftKey ? list.length - 1 : 1)) % list.length]?.id ?? null);
       } else if (/^[1-5]$/.test(e.key)) this.setVerb(VERBS[+e.key - 1]);
       else if (e.key === 'r') this.toggleRead();
+      else if (e.key === 'c') this.rig.go(this.overview());
       else if (e.key === 'v') {
         this.sightOn = !this.sightOn;
         this.showSight();

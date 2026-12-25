@@ -237,10 +237,10 @@ function evaluate(state: MatchState, side: Side): number {
 
 export interface PlanInfo { orders: Orders; score: number; tried: number }
 
-const EFFORT: Record<AiLevel, { mine: number; theirs: number; spice: number }> = {
-  easy: { mine: 1, theirs: 0, spice: 2.6 },
-  normal: { mine: 6, theirs: 2, spice: 0.6 },
-  hard: { mine: 22, theirs: 4, spice: 0.7 },
+const EFFORT: Record<AiLevel, { mine: number; theirs: number; spice: number; polish: number }> = {
+  easy: { mine: 1, theirs: 0, spice: 2.6, polish: 0 },
+  normal: { mine: 6, theirs: 2, spice: 0.6, polish: 0 },
+  hard: { mine: 9, theirs: 6, spice: 0.5, polish: 24 },
 };
 
 export function planTurn(view: SideView, level: AiLevel, salt = ''): PlanInfo {
@@ -252,12 +252,13 @@ export function planTurn(view: SideView, level: AiLevel, salt = ''): PlanInfo {
   const foeView = viewFor(belief, foe);
   const replies = Array.from({ length: effort.theirs }, (_, i) => draft(foeView, MOODS[i % MOODS.length], rng, 0.4));
   let best: PlanInfo | null = null;
+  let tried = 0;
   const seen = new Set<string>();
-  for (let i = 0; i < effort.mine; i++) {
-    const orders = draft(view, MOODS[i % MOODS.length], rng, i < MOODS.length ? 0.15 : effort.spice);
+  const consider = (orders: Orders) => {
     const key = JSON.stringify(orders);
-    if (seen.has(key)) continue;
+    if (seen.has(key)) return;
     seen.add(key);
+    tried++;
     let sum = 0, worst = Infinity;
     for (const r of replies) {
       const s = cloneState(belief);
@@ -267,7 +268,17 @@ export function planTurn(view: SideView, level: AiLevel, salt = ''): PlanInfo {
       worst = Math.min(worst, v);
     }
     const score = 0.7 * (sum / replies.length) + 0.3 * worst;
-    if (!best || score > best.score) best = { orders, score, tried: i + 1 };
+    if (!best || score > best.score) best = { orders, score, tried };
+  };
+  for (let i = 0; i < effort.mine; i++) consider(draft(view, MOODS[i % MOODS.length], rng, i < MOODS.length ? 0.15 : effort.spice));
+  // Then polish: change one rover's order at a time and keep what helps.
+  const movers = view.own.filter((u) => !u.fixed);
+  for (let i = 0; i < effort.polish && movers.length; i++) {
+    const u = movers[i % movers.length];
+    const near = SITES.filter((s) => s.id !== HQ[view.side]).sort((p, q) => Math.hypot(p.x - u.x, p.z - u.z) - Math.hypot(q.x - u.x, q.z - u.z)).slice(0, 6);
+    const order: UnitOrder = rng.chance(0.15) ? { do: 'hold', to: null } : { do: rng.pick(['move', 'move', 'assault', 'sneak'] as const), to: rng.pick(near).id };
+    const base: Orders = best!['orders'];
+    consider({ ...base, units: { ...base.units, [u.id]: order } });
   }
   return best!;
 }
