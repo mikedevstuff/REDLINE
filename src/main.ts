@@ -229,15 +229,12 @@ class App {
     this.enemy?.stop.abort();
     const who = settings.commander, stop = new AbortController();
     const job: NonNullable<App['enemy']> = { turn, who: JSON.stringify(who), match, promise: null as never, done: null, stop, model: who?.model ?? null, began: Date.now(), tokens: 0, musing: false, attempt: 1 };
-    // A model that never said a word last sol gets a minute to prove itself, not the whole wait again.
-    const last = this.minds[this.minds.length - 1];
-    const patience = last?.model === who?.model && last?.error && !last.tokens && !last.reply ? Math.min(1, settings.patience) : settings.patience;
     const view = viewFor(match, 1), seed = new Rng(`${match.seed}:radio:${turn}`);
     const alone = (staff: Staff): MindTurn => blankMind(turn, staff.best);
     job.promise = (async () => {
       const staff = await builtInPlan(view, this.difficulty);
       const mind = who ? await think({
-        who: { engine: who.engine, model: who.model }, view, memory: this.memory, staff, ask, advice: settings.advice, think: settings.think, timeoutMs: patience * 60000, signal: stop.signal,
+        who: { engine: who.engine, model: who.model }, view, memory: this.memory, staff, ask, advice: settings.advice, think: settings.think, timeoutMs: settings.patience * 60000, signal: stop.signal,
         temper: new Rng(match.seed + ':temper').int(TEMPERS.length),
         progress: (tokens, musing, attempt) => Object.assign(job, { tokens, musing, attempt }),
       }) : alone(staff);

@@ -105,18 +105,20 @@ const others = (o: Orders, r: TurnReport) => {
 /** What Karst planned and predicted, beside what the player really did. */
 export function mindPanel(r: TurnReport, mind: MindTurn, more: (() => void) | null, swap?: { failed: number; open: () => void }): HTMLElement {
   const nothing = cameToNothing(mind), stood = !!mind.model && !mind.ownRead;
+  // Nothing at all came through, not even a guess or a word on the radio.
+  const silent = nothing && !mind.ownRead && !mind.ownRadio && !mind.plan;
   const went = others(r.orders[0], r), hit = r.readHit[1], read = r.orders[1].read;
   const theirs = Object.entries(r.orders[1].units).filter(([id]) => r.battle.units.some((u) => u.id === id));
   const verdict = hit === null ? 'You sent nobody out.' : hit ? `${stood ? 'The built-in AI' : 'It'} read you correctly, and Karst shot better for it.` : `${stood ? 'The built-in AI' : 'It'} guessed wrong.`;
   return h('section', { class: 'mind' },
-    h('div', { class: 'mindhead' }, h('h2', null, "Karst's mind"), h('span', { class: 'dim' }, mind.model ?? 'built-in AI', mind.model && mind.ms ? `, ${(mind.ms / 1000).toFixed(0)} s, ${n0(mind.tokens)} tokens, ${mind.tps.toFixed(0)} a second` : '')),
-    nothing ? h('div', { class: 'alarm' }, h('b', null, `${mind.model} played no part in this sol. `), mind.error || 'It answered, but nothing in the reply could be used as an order.', ' Everything below is the built-in AI’s work.',
+    h('div', { class: 'mindhead' }, h('h2', null, "Karst's mind"), h('span', { class: 'dim' }, mind.model ?? 'built-in AI', mind.model && mind.ms ? `, ${(mind.ms / 1000).toFixed(0)} s, ${n0(mind.tokens)} tokens${mind.tps ? `, ${mind.tps.toFixed(0)} a second` : ', never finished'}` : '')),
+    nothing ? h('div', { class: 'alarm' }, h('b', null, silent ? `${mind.model} played no part in this sol. ` : `None of ${mind.model}’s orders could be used. `), silent ? mind.error || 'It answered, but nothing in the reply could be used.' : mind.error, silent ? ' Everything below is the built-in AI’s work.' : ' The built-in AI commanded every rover.',
       swap && swap.failed > 1 ? h('div', { class: 'gacts' }, h('span', null, `That is ${swap.failed} sols in a row.`), h('button', { class: 'btn small', onclick: swap.open }, 'Choose another commander')) : null) : null,
     mind.radio ? h('p', { class: 'said' }, `“${mind.radio}”`, mind.model && mind.ownRadio === false ? h('small', { class: 'dim' }, ' Stock message. The model sent none.') : null) : null,
     h('div', { class: 'versus' },
       h('div', null, h('div', { class: 'cap' }, stood ? 'The built-in AI expected you at' : 'It expected you at'), h('p', { class: 'big them' }, read ?? 'nowhere in particular'), mind.why && mind.ownRead ? h('p', { class: 'dim' }, mind.why) : null),
       h('div', null, h('div', { class: 'cap' }, 'You went to'), h('p', { class: 'big us' }, went.length ? went.map(([s]) => s).join(', ') : 'nowhere'), h('p', { class: hit ? 'warn' : 'dim' }, verdict)),
-      h('div', null, h('div', { class: 'cap' }, nothing ? 'The built-in AI’s plan' : 'Its plan'), mind.plan ? h('p', null, mind.plan) : null,
+      h('div', null, h('div', { class: 'cap' }, nothing && !mind.plan ? 'The built-in AI’s plan' : 'Its plan'), mind.plan ? h('p', null, mind.plan) : null, nothing && mind.plan ? h('div', { class: 'cap' }, 'What the built-in AI ordered') : null,
         h('ul', { class: 'plain' }, theirs.map(([id, o]) => h('li', null, h('b', null, id), ' ', orderText(o), nothing ? '' : mind.model && mind.filled.includes(id) ? h('span', { class: 'dim', tip: 'The model gave no usable order for this rover, so the built-in AI did.' }, ' (built-in AI)') : mind.ownIdeas?.includes(id) ? h('span', { class: 'them', tip: 'This differs from both plans its staff offered.' }, ' (its own idea)') : ''))))),
     mind.model && !nothing && (mind.error || mind.illegal) ? h('p', { class: 'warn' }, [mind.error, mind.illegal ? `${mind.illegal} of its ${mind.checked} orders broke the rules${mind.attempts > 1 ? ', and it was asked again' : ''}.` : ''].filter(Boolean).join(' ')) : null,
     more ? h('button', { class: 'btn small', onclick: more }, mind.model ? 'Read its briefing and reply' : 'Earlier sols') : null);
@@ -143,7 +145,7 @@ export function mindLog(minds: MindTurn[], history: TurnReport[], close: () => v
     m.plan ? h('p', null, m.plan) : null,
     m.radio ? h('p', { class: 'said' }, `“${m.radio}”`, m.model && m.ownRadio === false ? h('small', { class: 'dim' }, ' Stock message. The model sent none.') : null) : null,
     m.model ? [
-      m.problems.length ? h('div', null, h('h2', null, 'What had to be corrected'), h('ul', { class: 'plain' }, m.problems.map((p) => h('li', null, p)))) : null,
+      m.problems.length ? h('div', null, h('h2', null, 'What had to be corrected'), h('ul', { class: 'plain' }, [...new Set(m.problems)].map((p) => h('li', null, p)))) : null,
       h('div', { class: 'talk' }, h('div', null, h('h2', null, 'What it was told'), h('pre', null, m.brief)), h('div', null, h('h2', null, 'What it answered'), h('pre', null, tidyReply(m.reply) || m.error || '(nothing)'))),
     ] : h('p', { class: 'dim' }, 'The built-in AI planned this one by playing its options forward. It has no words to show.'));
   const last = minds[minds.length - 1];

@@ -76,7 +76,7 @@ export async function think(o: ThinkOptions): Promise<MindTurn> {
   ];
   out.brief = messages.map((m) => m.content).join('\n\n');
   let good: Reply['checked']['good'] = { units: {} };
-  let speed = 0, heard = false;
+  let speed = 0, timed = 0, heard = 0;
   const moved = () => (heard ? 'You did not wait, so the built-in AI took over.' : 'It had not said a word when you moved on, so the built-in AI took over.');
   try {
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -91,14 +91,16 @@ export async function think(o: ThinkOptions): Promise<MindTurn> {
       }
       out.attempts = attempt;
       let a: Answer;
+      heard = 0;
       try {
         a = await o.ask({
           ...o.who, messages, schema: replySchema(view), think: o.think, temperature: attempt === 1 ? 0.7 : 0.3, maxTokens: o.think ? 4000 : 1800, timeoutMs: left, seed: o.seed,
         }, o.signal, (n, t) => {
-          heard ||= n > 0;
+          heard = n;
           o.progress?.(n, t, attempt);
         });
       } catch (e) {
+        out.tokens += heard; // Written, but never finished.
         out.error = o.signal?.aborted ? moved() : e instanceof Error ? e.message : String(e);
         // No point asking again when nobody is there, time is up, or the player has moved on.
         if (e instanceof ModelError && e.kind !== 'error') break;
@@ -107,6 +109,7 @@ export async function think(o: ThinkOptions): Promise<MindTurn> {
       out.tokens += a.tokens;
       out.promptTokens = a.promptTokens || out.promptTokens;
       speed += a.tps * a.tokens;
+      timed += a.tokens;
       out.reply += (out.reply ? '\n\n--- second try ---\n' : '') + (a.text || '(nothing)');
       const r = readReply(view, a.text);
       out.checked += r.checked.checked;
@@ -139,7 +142,7 @@ export async function think(o: ThinkOptions): Promise<MindTurn> {
   out.ownRead = !!good.read;
   out.ownRadio = !!out.radio;
   if (o.advice) out.ownIdeas = Object.entries(good.units).filter(([id, u]) => !staff.options.some((s) => s.units[id]?.do === u.do && (s.units[id]?.to === u.to || u.do === 'hold'))).map(([id]) => id);
-  out.tps = out.tokens ? speed / out.tokens : 0;
+  out.tps = timed ? speed / timed : 0;
   out.ms = Date.now() - began;
   return out;
 }

@@ -104,7 +104,10 @@ class RoverView {
     this.group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fwd, up, right));
     const rough = Math.min(1, u.speed / 14);
     this.bounce = Math.sin(time * 7.3 + this.travel * 0.2) * 0.06 * rough;
-    this.group.position.set(u.x, (f + b + r + l) / 4 + (this.fixed ? 5 : 0), u.z);
+    // Wheels that spin in soft ground dig themselves a hole, and climb out of it as they bite.
+    const hole = u.slip > 0.35 && u.speed < 6 ? Math.min(1, u.slip) * 0.95 : 0;
+    this.dug += (hole - this.dug) * (1 - Math.exp(-dt * (hole > this.dug ? 0.5 : 0.9)));
+    this.group.position.set(u.x, (f + b + r + l) / 4 + (this.fixed ? 5 : 0) - this.dug, u.z);
     this.body.position.y = this.bounce;
     this.body.rotation.set(Math.sin(time * 5.1) * 0.012 * rough, 0, Math.sin(time * 6.2) * 0.014 * rough + u.load * 0.02 * (u.speed > 1 ? 1 : 0));
     this.turret.position.y = this.model.turretAt[1] + this.bounce;
@@ -132,6 +135,7 @@ class RoverView {
     this.wheels.visible = !far;
     this.simple.material = far ? PLAIN_WHEEL : GHOST_WHEEL;
   }
+  private dug = 0;
   dispose() {
     this.simple.geometry.dispose();
     this.simple.dispose();
@@ -520,16 +524,18 @@ export class Battlefield {
       v.group.visible = this.isVisible(u);
       v.place(u, this.ground, step, this.battle ? this.time : 0);
       v.detail(this.stage.camera);
-      if (step > 0 && u.speed > 0.6 && u.hp > 0 && !u.fixed) {
+      if (step > 0 && (u.speed > 0.6 || u.slip > 0.3) && u.hp > 0 && !u.fixed) {
         const hx = Math.cos(u.heading), hz = Math.sin(u.heading);
-        this.trackMark(u.x - hx * 3, u.z - hz * 3, u.heading, Math.max(1.6, u.speed * step + 1.1), u, u.slip);
+        if (u.speed > 0.6) this.trackMark(u.x - hx * 3, u.z - hz * 3, u.heading, Math.max(1.6, u.speed * step + 1.1), u, u.slip);
         if (v.group.visible) {
           const soft = T.softAt(u.x, u.z);
-          v.dustDebt += step * (u.speed * 0.42 + u.slip * 16) * (0.5 + soft) * (this.stage.settings.particles / 900);
+          v.dustDebt += step * (u.speed * 0.42 + u.slip * 11) * (0.5 + soft) * (this.stage.settings.particles / 900);
           while (v.dustDebt > 1) {
             v.dustDebt -= 1;
+            // How much faster the tread moves than the ground under it.
+            const fling = Math.min(26, (u.speed + 1) / Math.max(0.05, 1 - u.slip) - u.speed);
             const s = Math.random() < 0.5 ? 1 : -1, off = s * 2.4;
-            this.effects.wheelDust(u.x - hx * 3.4 - hz * off, T.at(u.x, u.z), u.z - hz * 3.4 + hx * off, -hx * u.speed * u.slip * 2, -hz * u.speed * u.slip * 2, Math.min(1, u.speed / 16 + u.slip), soft);
+            this.effects.wheelDust(u.x - hx * 3.4 - hz * off, T.at(u.x, u.z), u.z - hz * 3.4 + hx * off, -hx * fling, -hz * fling, Math.min(1, u.speed / 16 + u.slip * 0.45), soft);
           }
         }
       }

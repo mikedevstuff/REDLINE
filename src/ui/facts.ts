@@ -99,8 +99,8 @@ export const SLIDER_TIP = (d: Design): Record<string, string> => {
     gear: tip('Gear ratio', 'wheel rpm = engine rpm / (gear &times; final)', '', 'A big number pulls hard and runs out of revs early. Close steps keep the engine near its best rpm.'),
     tireR: tip('Tire radius', 'push = torque / radius', `contact patch ${(d.tireR * 0.72 * 100).toFixed(0)} cm long`, 'Tall tires sink less, roll faster and sit higher. They also need shorter gearing to pull the same.'),
     tireW: tip('Tire width', 'sinkage = pressure / soil stiffness', `sinks ${(traction(d, specOf(d).mass, SAND).sink * 1000).toFixed(0)} mm in loose sand`, 'Spreads the load on sand. Extra width is dead weight on rock.'),
-    armorFront: tip('Front armor', 'gets through = pen / thickness', `${d.armorFront} mm`, 'Enemies ahead of you hit this. It is most of what keeps an Assault alive.'),
-    armorSide: tip('Side armor', '11 m&sup2; of plate against 3.2 in front', `${d.armorSide} mm`, 'Each millimeter costs over three times as much mass as in front. Mortars always hit here, from above.'),
+    armorFront: tip('Front armor', 'gets through = pen / thickness', `${d.armorFront} mm`, 'Enemies ahead of you hit this. It is most of what keeps an Assault alive. Under 16 mm, splinters and near misses get in too, for up to 45% more damage.'),
+    armorSide: tip('Side armor', '11 m&sup2; of plate against 3.2 in front', `${d.armorSide} mm`, 'Each millimeter costs over three times as much mass as in front. Mortars always hit here, from above. Under 16 mm, splinters get in as well.'),
     radiator: tip('Radiator area', `Q = 2 A &epsilon; &sigma; (T${sup('4')} &minus; T&#8320;${sup('4')})`, `sheds ${n0(radiated(d.radiator, specOf(d).tLimit, 12) / 1000)} kW at the limit`, 'Both faces of each panel radiate. Bigger panels let you run flat out for longer, but they glow, and the enemy sees that.'),
   };
 };

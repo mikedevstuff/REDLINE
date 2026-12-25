@@ -267,3 +267,4 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 18px; background: va
 .said small { font-size: 13px; }
 .slownote { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); font-size: 13.5px; color: var(--dim); background: var(--panel); padding: 4px 12px; border-radius: 3px; pointer-events: none !important; }
 @media (max-width: 760px) { .talk { grid-template-columns: 1fr; } }
+.sheet > .foot:last-child { position: sticky; bottom: -22px; background: #1b130f; margin: 6px -26px -22px; padding: 12px 26px 22px; }

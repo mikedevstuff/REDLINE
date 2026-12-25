@@ -9,6 +9,7 @@ import { findJson, loosely, readReply, siteNamed } from '../src/mind/parse';
 import { Staff, cameToNothing, think } from '../src/mind/think';
 import type { MatchState, Side } from '../src/sim/types';
 import type { SideView } from '../src/sim/game';
+import { ModelError } from '../src/mind/client';
 import type { Answer, Ask, EngineId } from '../src/mind/client';
 // @ts-expect-error plain JavaScript, no types
 import { ENGINES, chat, findEngines } from '../server/engines.mjs';
@@ -155,5 +156,15 @@ describe('the stand-in servers', () => {
     expect(t.filled.length).toBe(ids.length);
     await new Promise((r) => setTimeout(r, 100));
     expect(log.at(-1).closedEarly).toBe(true);
+  });
+  it('counts what a model wrote before it was cut off', async () => {
+    const partial = async (_a: Ask, _s?: AbortSignal, progress?: (n: number, t: boolean) => void): Promise<Answer> => {
+      progress?.(18, false);
+      throw new ModelError('It ran out of time.', 'timeout');
+    };
+    const t = await think({ who: { engine: 'ollama', model: 'late' }, view, memory: mem[1], staff, advice: true, think: false, timeoutMs: 20000, temper: 0, ask: partial });
+    expect(t.tokens).toBe(18);
+    expect(t.tps).toBe(0);
+    expect(t.filled.length).toBe(ids.length);
   });
 });

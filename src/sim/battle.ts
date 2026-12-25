@@ -79,8 +79,10 @@ export function signature(a: { speed: number; tempK: number; radiatorM2: number;
 export const VISION_BASE = 290;
 export const visionAt = (dust: number) => VISION_BASE * (1 - 0.62 * dust);
 
+/** Thin plate lets splinters and near misses in as well: up to 45% more damage, fading out by 16 mm. */
+export const splinters = (armor: number) => 1 + 0.45 * (1 - smooth(3, 16, armor));
 /** Damage share that gets through armor. */
-export const pierce = (pen: number, armor: number) => lerp(0.1, 1, smooth(0.45, 1.35, pen / Math.max(1, armor)));
+export const pierce = (pen: number, armor: number) => lerp(0.1, 1, smooth(0.45, 1.35, pen / Math.max(1, armor))) * splinters(armor);
 
 export interface BattleOutcome { battle: Battle; fallen: Side | null }
 

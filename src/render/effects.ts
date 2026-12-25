@@ -201,7 +201,7 @@ export class Effects {
     const s = 2 + amount * 2.6;
     this.add({
       x: x + (Math.random() - 0.5) * 3, y: y + 0.6, z: z + (Math.random() - 0.5) * 3,
-      vx: vx * 0.25 + (Math.random() - 0.5) * 2, vy: 1.2 + Math.random() * 2.2 * amount, vz: vz * 0.25 + (Math.random() - 0.5) * 2,
+      vx: vx * 0.45 + (Math.random() - 0.5) * 2, vy: 1.2 + Math.random() * 2.2 * amount + Math.hypot(vx, vz) * 0.13 * Math.random(), vz: vz * 0.45 + (Math.random() - 0.5) * 2,
       size: s, grow: 3.4 + amount * 3.4, life: 2.6 + Math.random() * 2.6, color: [0.52, 0.285, 0.15],
       alpha: (0.12 + 0.24 * amount) * (0.6 + 0.6 * soft), drag: 1.0, gravity: 0.12,
     });

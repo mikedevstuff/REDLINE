@@ -38,3 +38,12 @@ Newest at the bottom of each section. One or two lines each.
 - **The rocket needs 160 kg, not 200.** At 200 it almost never flew. In 48 AI matches at 160: claim 20, rout 14,
   rocket 13, time 1.
 - **Planning camera fits the map to the window.** It tries a few slants and keeps the closest that shows all 15 sites.
+
+## Garage
+- **Designs are charged against the starting parts.** A dearer first four leaves fewer parts, a cheaper four leaves more, so
+  matches stay even.
+- **Thin plate lets splinters in:** up to 45% more damage, fading out by 16 mm. Without it, bare rovers with railguns won
+  18 of 24 AI matches. With it, 22 of 48.
+- **Speed on a 35% hill replaced top speed.** Every design had about the same top speed, so the number taught nothing.
+- **The test drive is a real battle run** on a fixed course against the stock design, using the same rules as a match.
+- **Neither side is favored:** 144 AI matches with stock rovers ended 70 to 74.

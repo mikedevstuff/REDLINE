@@ -20,12 +20,13 @@ export function verdict(d: Design, a: Run, b: Run, same: boolean): string {
     if (a.cut) why.push(`It overheated and lost most of its power${b.cut ? ', and so did the stock one' : ''}.`);
     if (a.slipSand > b.slipSand + 0.15) why.push(`Its wheels spun more on the sand, up to ${pct(a.slipSand)} slip.`);
     else if (a.slipSand < b.slipSand - 0.15) why.push(`It dug in cleanly, with ${pct(a.slipSand)} slip at worst against ${pct(b.slipSand)}.`);
-    if (a.crawl < b.crawl - 1.5) why.push(`It slowed to ${n0(a.crawl * 3.6)} km/h on the hill, where stock held ${n0(b.crawl * 3.6)}.`);
+    if (a.crawl > 90 || b.crawl > 90) why.push(a.crawl > 90 ? 'It never got as far as the hill.' : '');
+    else if (a.crawl < b.crawl - 1.5) why.push(`It slowed to ${n0(a.crawl * 3.6)} km/h on the hill, where stock held ${n0(b.crawl * 3.6)}.`);
     else if (a.crawl > b.crawl + 1.5) why.push(`It held ${n0(a.crawl * 3.6)} km/h on the hill, where stock fell to ${n0(b.crawl * 3.6)}.`);
     if (Math.abs(a.used - b.used) > 0.04) why.push(`It used ${pct(a.used)} of its ${d.drive === 'methane' ? 'tank' : 'battery'}. Stock used ${pct(b.used)}.`);
   }
-  if (!why.length) why.push(`Little between them. Yours held ${n0(a.crawl * 3.6)} km/h on the hill, stock ${n0(b.crawl * 3.6)}.`);
-  return `Yours ${tell(a)}. Stock ${tell(b)}. ${why.slice(0, 3).join(' ')}`;
+  if (!why.filter(Boolean).length) why.push(`Little between them. Yours held ${n0(a.crawl * 3.6)} km/h on the hill, stock ${n0(b.crawl * 3.6)}.`);
+  return `Yours ${tell(a)}. Stock ${tell(b)}. ${why.filter(Boolean).slice(0, 3).join(' ')}`;
 }
 
 export class ProvingUi {

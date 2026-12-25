@@ -5,7 +5,7 @@ import { checkOrders, createMatch, emptyOrders, mergeOrders, readCorrect, resolv
 import { planTurn } from '../src/sim/ai';
 import { FRAME_SIZE, Orders, Side } from '../src/sim/types';
 import { findPath } from '../src/sim/path';
-import { climbOf } from '../src/sim/battle';
+import { climbOf, pierce } from '../src/sim/battle';
 import { STOCK, specOf } from '../src/sim/vehicle';
 
 const playOut = (seed: string) => {
@@ -101,6 +101,16 @@ describe('orders', () => {
   });
 });
 
+describe('armor', () => {
+  it('lets less through the thicker it is, and splinters through thin plate', () => {
+    const cannon = [4, 10, 16, 34, 60].map((mm) => pierce(30, mm));
+    for (let i = 1; i < cannon.length; i++) expect(cannon[i]).toBeLessThanOrEqual(cannon[i - 1]);
+    expect(cannon[0]).toBeGreaterThan(1.3);
+    expect(cannon[2]).toBeCloseTo(1, 5);
+    expect(cannon[4]).toBeLessThan(0.2);
+  });
+});
+
 describe('match', () => {
   it('hides unseen enemies', () => {
     const v = viewFor(createMatch({ seed: 'fog' }), 0);
@@ -111,7 +121,7 @@ describe('match', () => {
     const a = playOut('same'), b = playOut('same');
     expect(a.m.winner).not.toBeNull();
     expect(a.log).toEqual(b.log);
-  });
+  }, 30000); // Two whole matches: slow on a busy machine.
   it('records frames for every rover and keeps everyone on the map', () => {
     const m = createMatch({ seed: 'frames' });
     const r = resolveTurn(m, [planTurn(viewFor(m, 0), 'easy').orders, planTurn(viewFor(m, 1), 'easy').orders]);

@@ -38,7 +38,7 @@ const ABOUT: Record<PartName, (d: Design) => string> = {
   tanks: (d) => (d.drive === 'methane' ? 'Two oxygen tanks for each methane tank, because there is nothing outside to burn it with.' : 'Heavy, quiet and cool. Refills from the power your base puts in the bank, not from the methane plant.'),
   gearbox: () => 'Each pair of gears is drawn at its true ratio. The gold pair is the final drive.',
   wheels: () => 'Six driven wheels. How far they sink decides how much of the engine is wasted plowing.',
-  armor: () => 'Damage that gets through depends on the weapon and on which face it hits.',
+  armor: () => 'What gets through depends on the weapon and the face it hits. Under 16 mm, splinters get in too.',
   radiator: () => 'The panels are drawn at their real area. They glow when they are too small for the engine.',
   turret: () => 'Range, punch and rate of fire. It also decides what your rover is for.',
   chassis: () => 'Rails, rocker arms and electronics. It grows with everything it has to carry.',
@@ -221,7 +221,7 @@ export class GarageUi {
     if (p === 'armor' || p === 'turret') {
       const list = p === 'armor' ? through(d) : through({ ...STOCK[1] });
       kids.push(h('table', { class: 'gtable' }, h('caption', null, p === 'armor' ? 'Damage that gets through to you' : 'Damage to a stock Drover'),
-        h('tr', null, h('th', null, 'Weapon'), h('th', null, 'Front'), h('th', null, 'Side'), h('th', null, 'Bare')),
+        h('tr', null, h('th', null, 'Weapon'), h('th', null, 'Front'), h('th', null, 'Side'), h('th', { tip: 'What the weapon is rated for. Thin plate can take more than this, because splinters get in too.' }, 'Rated')),
         list.map((w) => h('tr', { class: p === 'turret' && WEAPONS[d.weapon].name === w.name ? 'on' : '' }, h('td', null, w.name), [w.front, w.side, w.full].map((v) => h('td', { class: 'num' }, v.toFixed(0)))))));
     }
     if (p === 'power' && d.drive === 'methane') kids.push(h('p', { class: 'dim' }, `Turns up to ${n0(redline(d))} rpm. Knocks above ${knockLimit(d).toFixed(1)} : 1. An ideal engine at ${d.compression} : 1 would turn ${(ottoEfficiency(d.compression) * 100).toFixed(0)}% of its fuel into work. This one manages ${(Math.max(...specOf(d).table.map((q) => q.eff)) * 100).toFixed(0)}% at best.`));
@@ -341,7 +341,8 @@ export class GarageUi {
   }
   place(list: Tagged[]): void {
     const seen = new Set<string>(), box = this.insets();
-    for (const t of list) {
+    const put: [number, number][] = [];
+    for (const t of [...list].sort((a, b) => +(b.id === this.host.part) - +(a.id === this.host.part))) {
       const key = t.text ? `${t.id}:${t.text}` : t.id;
       if (t.id === 'chassis') continue;
       seen.add(key);
@@ -354,8 +355,19 @@ export class GarageUi {
         this.placeSel();
       } else if (el.textContent !== text) el.textContent = text;
       // A label under a panel would only show through it.
-      el.style.visibility = t.on && t.x > box.l + 24 && t.x < innerWidth - box.r - 24 && t.y < innerHeight - box.b ? '' : 'hidden';
-      el.style.transform = `translate(${t.x.toFixed(1)}px, ${Math.max(t.y, 104).toFixed(1)}px) translate(-50%, ${t.id === 'gearbox' ? '20%' : '-120%'})`;
+      const on = t.on && t.x > box.l + 24 && t.x < innerWidth - box.r - 24 && t.y < innerHeight - box.b;
+      el.style.visibility = on ? '' : 'hidden';
+      // Labels that would land on each other step down out of the way.
+      let y = Math.max(t.y, 104);
+      if (on) {
+        for (let k = 0; k < 4; k++) {
+          const hit = put.find(([px, py]) => Math.abs(px - t.x) < 84 && Math.abs(py - y) < 28);
+          if (!hit) break;
+          y = hit[1] + 29;
+        }
+        put.push([t.x, y]);
+      }
+      el.style.transform = `translate(${t.x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, ${t.id === 'gearbox' ? '20%' : '-120%'})`;
     }
     for (const [k, el] of this.tagEls) if (!seen.has(k)) {
       el.remove();
