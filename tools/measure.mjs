@@ -1,5 +1,7 @@
 // Measures real frame rates on the computer it runs on, in the Chrome or Edge already installed there. Nothing to install.
 //   node tools/measure.mjs [--browser path] [--out folder] [--size 1920x1080] [--quality shared,high] [--seconds 5]
+// Or watch a real local model play a whole match, and keep everything it was told and said:
+//   node tools/measure.mjs --model lmstudio:some-model [--minutes 9] [--seed alpha] [--think]
 // It starts its own copy of the game on a spare port and its own browser with an empty profile, and closes both.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -88,12 +90,50 @@ async function play(name, quality, extra = [], shots = false) {
   row.pageErrors = b.errors;
   await b.close();
 }
+/** A match against a language model. The player's side follows a simple script, since the model is what is being watched. */
+async function match(id) {
+  const cut = id.indexOf(':'), commander = { engine: id.slice(0, cut), model: id.slice(cut + 1) }, seed = flag('seed', 'alpha'), stopAt = Date.now() + Number(flag('minutes', 9)) * 60000;
+  const b = await browser([]), row = { name: id, seed, sols: [] };
+  report.runs.push(row);
+  try {
+    await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('redline.settings', ${JSON.stringify(JSON.stringify({ quality: 'shared', commander, think: process.argv.includes('--think'), patience: 5 }))})` });
+    await b.send('Page.navigate', { url: `http://localhost:${port}/` });
+    await b.until('window.redline?.frames > 1'); await sleep(1500);
+    await b.run(`window.redline.newMatch('${seed}')`);
+    const goals = [['Lookout', 'Causeway', 'Bitterwell', 'Gantry'], ['Gantry', 'Bitterwell', 'Relay', 'Lookout'], ['Relay', 'Relay', 'Quarry', 'Relay'], ['Quarry', 'Relay', 'Deepwell', 'Relay']];
+    for (let sol = 1; sol <= 12 && Date.now() < stopAt; sol++) {
+      await b.until(`window.redline.phase === 'plan' && window.redline.enemy`);
+      const thinking = await b.run(`return !window.redline.enemy.done`) ? await watch(b, 2) : null;
+      await b.until(`window.redline.enemy.done`, Math.max(5, (stopAt - Date.now()) / 1000));
+      await b.run(`const R = window.redline, g = ${JSON.stringify(goals[Math.min(3, sol - 1)])}; let i = 0;
+        for (const u of R.match.units) if (u.side === 0 && !u.fixed && u.hp > 0) R.orders.units[u.id] = { do: i % 3 === 1 ? 'assault' : 'move', to: g[i++ % 4] };
+        R.orders.build = ${sol} === 1 ? 'solar' : 'Drover'; R.orders.read = 'Relay'; await R.execute();`);
+      await b.until(`window.redline.phase === 'battle'`); await sleep(700);
+      const battle = await watch(b, 1.5);
+      if (sol === 4) await b.shot('model-battle.png');
+      await b.run(`window.redline.showReport()`); await sleep(500);
+      if (sol === 3 || sol === 6) await b.shot(`model-report-${sol}.png`);
+      const s = await b.run(`const R = window.redline, m = R.match, t = R.minds[R.minds.length - 1], r = R.report;
+        return { sol: ${sol}, claim: m.sides.map((x) => x.claim), lost: r.lost.map((l) => l.length), readHit: r.readHit[1], winner: m.winner, reason: m.reason, mind: JSON.parse(JSON.stringify(t)) };`);
+      row.sols.push({ ...s, thinking, battle });
+      const { brief, reply, ...m } = s.mind;
+      console.log(JSON.stringify({ sol, claim: s.claim, lost: s.lost, readHit: s.readHit, fpsThinking: thinking?.fps, fpsBattle: battle.fps, mind: m }));
+      if (sol === 1) console.log('BRIEF', brief, '\nREPLY', reply);
+      if (s.winner !== null) { console.log('ended', s.winner, s.reason); break; }
+      await b.run(`window.redline.planPhase()`);
+    }
+    row.cardMb = card();
+  } catch (e) { row.error = e.message.slice(0, 400); console.log('FAILED', row.error); }
+  row.pageErrors = b.errors;
+  await b.close();
+}
 try {
-  for (const q of flag('quality', 'shared,high').split(',')) {
+  if (flag('model')) await match(flag('model'));
+  else for (const q of flag('quality', 'shared,high').split(',')) {
     await play('as played', q, [], true);
     await play('no frame limit', q, ['--disable-gpu-vsync', '--disable-frame-rate-limit']);
   }
-  try { const r = await (await fetch(`http://localhost:${port}/api/engines`)).json(); report.engines = r.engines?.map((e) => ({ id: e.id, up: e.up, models: e.models })); } catch { /* not important */ }
+  try { const r = await (await fetch(`http://localhost:${port}/api/engines`)).json(); if (!flag('model')) report.engines = r.engines?.map((e) => ({ id: e.id, up: e.up, models: e.models })); } catch { /* not important */ }
 } finally {
   server.kill();
   writeFileSync(join(out, 'measure.json'), JSON.stringify(report, null, 1));
