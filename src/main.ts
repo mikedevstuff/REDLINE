@@ -24,9 +24,16 @@ import { MindTurn, Staff, blankMind, think } from './mind/think';
 import { Memory, newMemory, plainRadio, remember } from './mind/memory';
 import { TEMPERS } from './mind/brief';
 import { ask } from './mind/client';
+import { GarageView } from './render/garage';
+import type { PartName } from './render/rover';
+import { GarageUi } from './ui/garage';
+import { ProvingUi } from './ui/proving';
+import { COURSE, runTrial } from './sim/proving';
+import { FLEET_SLOTS, fleetExtra, isStock, loadDesigns, saveDesigns } from './game/workshop';
+import { Design, STOCK, cloneDesign } from './sim/vehicle';
 import { Rng } from './sim/rng';
 
-type Phase = 'title' | 'plan' | 'battle' | 'report' | 'end';
+type Phase = 'title' | 'plan' | 'battle' | 'report' | 'end' | 'garage' | 'drive';
 interface Saved { v: 1; match: MatchState; difficulty: Difficulty; orders: Orders; history: SavedReport[]; memory?: Memory; minds?: MindTurn[] }
 /** History without the bulky recordings. */
 type SavedReport = Omit<TurnReport, 'battle'> & { battle?: TurnReport['battle'] };
@@ -41,6 +48,7 @@ class App {
   readonly rig: Rig;
   readonly tags: Tags;
   readonly director: Director;
+  readonly garage: GarageView;
   private hud: Hud;
   phase: Phase = 'title';
   match!: MatchState;
@@ -77,6 +85,7 @@ class App {
     this.rig = new Rig(this.stage.camera, canvas, (x, z) => this.field.ground.terrain?.at(x, z) ?? 0);
     this.tags = new Tags(this.field);
     this.director = new Director(this.field, this.rig);
+    this.garage = new GarageView(this.stage, canvas);
     this.hud = new Hud(this as never);
     this.tags.onSite = (id) => this.clickSite(id);
     this.tags.onUnit = (id) => this.clickUnit(id);
@@ -138,7 +147,7 @@ class App {
     void who.look();
     root.append(...titleScreen({
       canContinue: saved?.v === 1 && saved.match.winner === null ? `Continue, sol ${saved.match.turn}` : null,
-      start: () => this.newMatch(), resume: () => this.resume(), help: () => this.openHelp(), quality: (q) => this.setQuality(q), extras: [], options: [who.el],
+      start: () => this.newMatch(), resume: () => this.resume(), help: () => this.openHelp(), quality: (q) => this.setQuality(q), extras: [h('button', { class: 'btn', onclick: () => this.openGarage() }, 'Garage')], options: [who.el],
     }));
   }
 
@@ -150,7 +159,10 @@ class App {
 
   newMatch(seed = Math.random().toString(36).slice(2, 9)): void {
     this.difficulty = settings.difficulty;
-    this.match = createMatch({ seed, handicap: [1, HANDICAP[this.difficulty]] });
+    const mine = loadDesigns();
+    this.match = createMatch({ seed, handicap: [1, HANDICAP[this.difficulty]], blueprints: [mine, undefined], fleets: [FLEET_SLOTS.map((i) => mine[i].name), undefined] });
+    // Better rovers than stock at the start are paid for, so a fancy fleet is a choice and not a gift.
+    this.match.sides[0].parts -= fleetExtra(mine);
     this.history = [];
     this.memory = newMemory();
     this.minds = [];
@@ -250,6 +262,102 @@ class App {
       if (o.do === 'raid' && this.match.sites[o.to].owner !== 1) continue;
       this.orders.units[u.id] = { ...o };
     }
+  }
+
+  // ---------------------------------------------------------------- the Garage
+
+  private garageUi: GarageUi | null = null;
+  private proving: ProvingUi | null = null;
+  private shop = { designs: [] as Design[], slot: 1, part: null as PartName | null, open: true, inMatch: false };
+
+  /** Opens the Garage over the title or over a sol being planned. */
+  openGarage(): void {
+    this.shop.inMatch = this.phase === 'plan';
+    this.shop.designs = this.shop.inMatch ? this.match.sides[0].blueprints.map(cloneDesign) : loadDesigns();
+    this.shop.part = null;
+    this.shop.open = true;
+    if (this.shop.inMatch) this.planView = this.rig.view;
+    this.showGarage(true);
+  }
+  private showGarage(fresh: boolean): void {
+    this.phase = 'garage';
+    this.clearUi();
+    this.tags.hidden = true;
+    this.rig.enabled = false;
+    // The rover stands on the pad at Halcyon, with the base behind it.
+    this.field.load({ ...createMatch({ seed: TITLE_SEED }), units: [] });
+    this.field.setRibbons([]);
+    this.field.setRings([]);
+    this.field.ground.showSight(null);
+    this.field.ground.showLand(null);
+    this.sunFor(1, 0.1);
+    const hq = site(HQ[0]), x = hq.x + 40, z = hq.z + 34, shop = this.shop;
+    this.garage.setDesign(shop.designs[shop.slot]);
+    this.garage.enter(x, this.field.ground.terrain.at(x, z), z);
+    this.garage.wantOpen = shop.open ? 1 : 0;
+    if (!fresh) this.garage.select(shop.part);
+    const self = this;
+    this.garageUi = new GarageUi({
+      get designs() { return shop.designs; }, get slot() { return shop.slot; }, get part() { return shop.part; }, get open() { return shop.open; }, inMatch: shop.inMatch,
+      pickSlot(i) {
+        shop.slot = i;
+        self.garage.setDesign(shop.designs[i]);
+      },
+      pickPart(p) {
+        shop.part = p;
+        self.garage.select(p);
+      },
+      setOpen(on) {
+        shop.open = on;
+        self.garage.wantOpen = on ? 1 : 0;
+      },
+      changed() {
+        self.garage.lastInput = performance.now();
+        self.garage.setDesign(shop.designs[shop.slot]);
+        self.keepDesigns();
+      },
+      drive: () => this.testDrive(), done: () => this.closeGarage(),
+    });
+    root.append(this.garageUi.root);
+    this.garage.inset = this.garageUi.insets();
+  }
+  private keepDesigns(): void {
+    saveDesigns(this.shop.designs);
+    if (this.shop.inMatch) {
+      const was = this.match.sides[0].blueprints.map((b) => b.name);
+      this.match.sides[0].blueprints = this.shop.designs.map(cloneDesign);
+      const i = this.orders.build ? was.indexOf(this.orders.build) : -1;
+      if (i >= 0) this.orders.build = this.shop.designs[i].name;
+    }
+  }
+  private closeGarage(): void {
+    this.garage.leave();
+    this.garageUi = null;
+    if (!this.shop.inMatch) return this.title();
+    const orders = this.orders;
+    this.field.load(this.match);
+    this.planPhase();
+    this.orders = orders;
+    this.save();
+    this.changed();
+  }
+  private testDrive(): void {
+    const d = this.shop.designs[this.shop.slot], stock = STOCK[this.shop.slot];
+    const trial = runTrial(cloneDesign(d), stock);
+    this.garage.leave();
+    this.garageUi = null;
+    this.phase = 'drive';
+    this.clearUi();
+    this.field.speed = 1;
+    this.field.startBattle({ battle: trial.battle } as TurnReport, {});
+    this.rig.enabled = true;
+    this.rig.go({ x: COURSE.x, z: COURSE.z, yaw: COURSE.heading + Math.PI + 0.62, pitch: 0.13, dist: 58 }, true);
+    this.proving = new ProvingUi(this.field, trial, d, isStock(d, this.shop.slot), () => {
+      this.proving = null;
+      this.field.playing = false;
+      this.showGarage(false);
+    });
+    root.append(this.proving.root);
   }
 
   // ---------------------------------------------------------------- giving orders
@@ -543,6 +651,13 @@ class App {
     if (e.key === 'Escape') {
       if (this.overlay) this.close();
       else if (this.readMode) this.toggleRead();
+      else if (this.phase === 'garage') {
+        if (this.shop.part) {
+          this.shop.part = null;
+          this.garage.select(null);
+          this.garageUi?.refresh();
+        } else this.closeGarage();
+      } else if (this.phase === 'drive') this.proving?.leave();
       else if (this.phase !== 'title') this.openMenu();
       return;
     }
@@ -574,7 +689,7 @@ class App {
     if (document.hidden) return 1;
     if (this.fpsCap) return this.fpsCap;
     // The model needs the graphics card more than the picture does. Quicker while the camera is being moved.
-    if (this.thinking && this.phase !== 'battle') return performance.now() - this.rig.lastInput < 700 ? 24 : 8;
+    if (this.thinking && this.phase !== 'battle' && this.phase !== 'drive') return performance.now() - Math.max(this.rig.lastInput, this.garage.lastInput) < 700 ? 24 : 8;
     return this.stage.settings.fps;
   }
 
@@ -598,10 +713,22 @@ class App {
         if (u) this.rig.go({ x: u.x, z: u.z });
       }
     }
+    if (this.phase === 'drive') {
+      const [a, b] = [...this.field.units.values()], near = a && b && Math.hypot(a.x - b.x, a.z - b.z) < 45;
+      if (a) this.rig.go({ x: near ? (a.x + b.x) / 2 : a.x, z: near ? (a.z + b.z) / 2 : a.z });
+    }
     this.field.update(dt);
-    this.rig.update(dt);
+    if (this.garage.active) {
+      if (this.garageUi) this.garage.inset = this.garageUi.insets();
+      this.garage.update(dt);
+      this.garageUi?.place(this.garage.tags());
+      this.stage.aimShadow(this.garage.focus, 22);
+    } else {
+      this.rig.update(dt);
+      this.stage.aimShadow(this.rig.target, Math.max(60, Math.min(420, this.rig.dist * 0.75)));
+    }
+    this.proving?.update(this.stage.camera);
     this.stage.sky.position.copy(this.stage.camera.position);
-    this.stage.aimShadow(this.rig.target, Math.max(60, Math.min(420, this.rig.dist * 0.75)));
     this.stage.camera.updateMatrixWorld();
     this.tags.update(this.stage.camera, this.phase === 'plan' ? this.selected : null, this.hover, this.ghosts());
     this.battleView?.update();

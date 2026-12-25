@@ -211,3 +211,54 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 18px; background: va
   .dust span:not(:first-child) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .feed p { animation: none; } }
+
+/* ---- garage */
+.garage { position: absolute; inset: 0; pointer-events: none !important; }
+.garage > * { pointer-events: auto; }
+.gtags { position: absolute; inset: 0; pointer-events: none !important; }
+.gtag, .gcall { position: absolute; left: 0; top: 0; font-family: var(--head); font-size: 15px; white-space: nowrap; background: rgba(20, 13, 10, 0.8); border-radius: 2px; padding: 3px 9px 4px; }
+.gtag { pointer-events: auto; border: 1px solid var(--line2); }
+.gtag:hover { background: rgba(70, 54, 44, 0.95); } .gtag[aria-pressed="true"] { background: var(--ink); color: #1b120d; }
+.gcall { pointer-events: none; color: var(--ink); }
+.ghead { position: absolute; left: 0; right: 0; top: 0; min-height: 58px; padding: 10px 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: linear-gradient(rgba(16, 10, 7, 0.92), rgba(16, 10, 7, 0.7) 70%, rgba(16, 10, 7, 0)); }
+.ghead .seg { background: rgba(18, 12, 9, 0.6); } .grow { flex: 1; }
+.gname { background: none; border: 0; border-bottom: 1px solid var(--line2); font-family: var(--head); font-size: 22px; width: 150px; padding: 2px 0; }
+.gname:hover, .gname:focus { border-color: var(--ink); }
+.gleft { position: absolute; left: 14px; top: 72px; width: 288px; padding: 12px 14px 14px; max-height: calc(100% - 86px); overflow-y: auto; }
+.gright { position: absolute; right: 14px; top: 72px; width: 372px; padding: 10px 14px 6px; max-height: calc(100% - 86px); overflow-y: auto; }
+.gfoot { position: absolute; left: 316px; right: 400px; bottom: 14px; padding: 6px 8px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px 4px; }
+.fact { padding: 4px 6px; border-radius: 2px; cursor: help; min-width: 0; }
+.fact:hover { background: rgba(255, 255, 255, 0.07); }
+.fact span { display: block; font-size: 12.5px; color: var(--dim); white-space: nowrap; } .fact b { font-size: 21px; line-height: 1.15; white-space: nowrap; } .fact small { font-size: 13px; font-weight: 500; color: var(--dim); }
+.fact em { display: block; font-style: normal; font-size: 12.5px; font-variant-numeric: tabular-nums; } .fact em.dim { color: var(--faint); }
+.gtitle { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.gleft h2 { font-size: 20px; } .gabout { margin: 6px 0 10px; font-size: 13.5px; }
+.gslide { display: grid; grid-template-columns: 1fr auto; font-size: 14.5px; margin-top: 7px; cursor: pointer; } .gslide input { grid-column: 1 / 3; } .gslide output { font-family: var(--head); font-size: 16px; }
+.gchoice { margin-top: 8px; } .gpick { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 5px; margin-top: 4px; }
+.gpick button { border: 1px solid var(--line2); border-radius: 3px; padding: 7px 6px; font-family: var(--head); font-size: 14.5px; background: var(--well); }
+.gpick button:hover { background: rgba(255, 255, 255, 0.08); } .gpick button[aria-pressed="true"] { background: var(--ink); color: #1b120d; }
+.gacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.gmass { margin-top: 6px; } .gmass button { position: relative; display: flex; justify-content: space-between; width: 100%; padding: 7px 2px 9px; font-family: var(--head); font-size: 16px; opacity: 1; }
+.gmass button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.07); } .gmass button:disabled { color: var(--dim); }
+.gmass i { position: absolute; left: 0; bottom: 3px; height: 3px; background: var(--dim); }
+.gtable { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 10px 0; } .gtable caption { text-align: left; color: var(--dim); padding-bottom: 3px; }
+.gtable th { text-align: right; font-weight: 500; color: var(--dim); } .gtable th:first-child, .gtable td:first-child { text-align: left; } .gtable td { text-align: right; padding: 4px 0; border-top: 1px solid var(--line); } .gtable .on td { color: var(--us); }
+.galarm { font-size: 13.5px; margin: 8px 0 0; padding: 5px 10px; }
+.gfair { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 8px; font-size: 13px; } .gfair p { margin: 0 0 8px; }
+.key { display: flex; gap: 14px; font-family: var(--head); } .key i { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--us); margin-right: 6px; vertical-align: 0.28em; } .key .k-stock { border-top: 2px dashed var(--dim); }
+.chart svg { display: block; width: 100%; touch-action: pan-y; cursor: crosshair; }
+.chart text { font-family: var(--body); font-size: 11px; fill: var(--dim); } .chart .ct { font-family: var(--head); font-size: 13.5px; fill: var(--ink); } .chart .cl { fill: var(--ink); paint-order: stroke; stroke: #1b130f; stroke-width: 3px; }
+.chart .cg { stroke: var(--line); } .chart path { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.chart .c-mine { stroke: var(--us); } .chart .c-stock { stroke: var(--dim); stroke-dasharray: 4 4; stroke-width: 1.6; opacity: 0.85; } .chart .c-limit { stroke: var(--ink); stroke-dasharray: 2 4; stroke-width: 1.4; } .chart .c-ref { stroke: var(--faint); stroke-dasharray: 7 4; stroke-width: 1.2; }
+.chart .cx { stroke: var(--ink); opacity: 0.7; } .chart .cf { stroke: none; fill: rgba(169, 207, 226, 0.12); } .chart .cm { stroke: var(--line2); }
+.cread { font-size: 13px; color: var(--dim); margin: 2px 0 8px; min-height: 3.9em; } .cread b { color: var(--ink); font-weight: 600; }
+.gtwo { position: absolute; left: 14px; right: 14px; bottom: 14px; display: grid; grid-template-columns: 1fr minmax(300px, 420px) 1fr; gap: 12px; align-items: end; pointer-events: none !important; } .gtwo > * { pointer-events: auto; }
+.gcar { padding: 10px 14px; } .gcar h2 { font-size: 18px; } .gcar .kv { font-size: 14.5px; }
+.gverdict { font-size: 17px; margin: 0 0 8px; line-height: 1.35; }
+@media (max-width: 1260px) { .gfoot { left: 262px; right: 332px; grid-template-columns: repeat(4, 1fr); } .gleft { width: 236px; } .gright { width: 306px; } }
+@media (max-width: 899px) {
+  .gleft, .gright, .gfoot { position: relative; inset: auto; left: auto; right: auto; width: auto; margin: 8px; max-height: none; }
+  .garage { overflow-y: auto; pointer-events: auto !important; padding-top: 52vh; } .ghead { position: fixed; } .gfoot { grid-template-columns: repeat(3, 1fr); }
+}
+.chart .d-mine { fill: var(--us); stroke: #1b130f; stroke-width: 2; } .chart .d-stock { fill: var(--dim); stroke: #1b130f; stroke-width: 2; }
+.gopen { margin-top: 8px; }

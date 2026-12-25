@@ -21,6 +21,7 @@ export interface HudHost {
   changed(): void;
   execute(): void;
   menu(): void;
+  openGarage(): void;
   enemyLine(): string;
   /** The newest message from Karst, once it has arrived. */
   radio(): string;
@@ -132,7 +133,7 @@ export class Hud {
         slider('fuel', 'Fuel', `<b>Power to fuel</b><p>Runs the electrolysis cell and the ice drills. <code>2 H₂O → 2 H₂ + O₂</code>, then <code>CO₂ + 4 H₂ → CH₄ + 2 H₂O</code>. One kg of methane costs 29.5 kWh and ${ICE_PER_CH4} kg of new ice.</p>`),
         slider('build', 'Shop', '<b>Power to the workshop</b><p>Makes parts for repairs, new rovers and solar panels, at 9 kWh each.</p>'),
         slider('charge', 'Bank', '<b>Power to the battery bank</b><p>Recharges your electric rovers after each battle. Holds 420 kWh. Fuel power that has no ice to work on ends up here too, at a loss.</p>')),
-      h('div', { class: 'sect' }, h('div', { class: 'cap', tip: `<b>Workshop</b><p>One job a sol, paid in parts when the sol ends. A solar array adds ${PANEL_KWH} kWh every clear sol. You can have ${MAX_ROVERS} rovers at most.</p>` }, 'Build this sol'), this.builds),
+      h('div', { class: 'sect' }, h('div', { class: 'cap', tip: `<b>Workshop</b><p>One job a sol, paid in parts when the sol ends. A solar array adds ${PANEL_KWH} kWh every clear sol. You can have ${MAX_ROVERS} rovers at most.</p>` }, 'Build this sol'), this.builds, h('button', { class: 'btn small gopen', onclick: () => this.host.openGarage(), tip: '<b>Garage</b><p>Change the designs you can build. Rovers already in the field stay as they are.</p>' }, 'Open the Garage')),
       h('div', { class: 'sect split' }, h('label', {
         tip: `<b>Ascent rocket</b><p>Fill it with ${ASCENT_GOAL} kg of methane and it launches: you win at once. Its plumbing takes ${ASCENT_FLOW} kg a sol at most, and every kilogram is one your rovers cannot burn. Both sides can see both rockets.</p>`,
       }, 'Rocket', rocket, this.rocketOut)));
