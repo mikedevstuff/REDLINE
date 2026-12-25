@@ -5,10 +5,19 @@ A new session should read CLAUDE.md (the brief), this file, then DECISIONS.md.
 ## Status
 - [x] Step 1: World, turn loop, full match against the built-in AI (built; review in REVIEWS.md)
 - [x] Step 2: Enemy Mind (built and reviewed)
-- [ ] Step 3: Garage (built, waiting for its review)
-- [ ] Step 4: Model Lab (built, waiting for its review)
+- [x] Step 3: Garage (built and reviewed)
+- [ ] Step 4: Model Lab (built, review under way)
 - [ ] Step 5: Sound, cinematic camera, guided first match
 - [ ] Final review (same model as builder), fix top five, README
+
+## Under way: several agents at once (see DECISIONS.md)
+Builders work on local branches `swarm/sound`, `camera`, `guide`, `looks`, `mind`, `balance` and `docs`. The lead merges each one here,
+rebuilds `dist/` and runs the tests before pushing. If this machine is lost, unmerged branches are lost with it and need redoing.
+
+## Known leftovers
+- A rover with the smallest radiator (1 m²) can overheat and never recover, because slowing down also loses its cooling air. It takes
+  longer than one battle, and 2 m² and up are fine.
+- The test drive's hill still looks flatter than it is. The camera builder has it.
 
 ## Where things are
 - `src/sim/` the rules, no graphics. `src/render/` the 3D view. `src/ui/` panels and sheets. `src/main.ts` the turn flow.

@@ -40,3 +40,22 @@ Sheets are now solid and the Mind log shows question and answer side by side.
 - The Back button sat far down the Mind log. It now stays in view.
 
 Not checked by the reviewer: a real model, a real one-minute timeout, home-network mode.
+
+## Step 3: Garage
+
+**Definition of done:** met. Two designs drive measurably and visibly differently on the proving ground and in a match.
+**Least impressive thing on screen:** the test drive hill, "a small dark rover on a flat, murky maroon slope".
+
+| # | Label | Problem | What was done |
+|---|---|---|---|
+| 1 | must fix | An overheated engine lost power at the wheels but kept burning and heating as if at full load | The engine really does less work now, so it burns less and cools |
+| 2 | must fix | Weak rovers coasted over the test hill on momentum, against the Garage's own numbers | Both rovers stop at a line and climb from a standstill |
+| 3 | must fix | A dear fleet started the match with negative parts | Rovers the starting parts cannot pay for stay behind |
+| 4 | must fix | The radiator and armor formulas shown were not the ones used | Both corrected, with the working shown. The cost formula now lists the tread |
+| 5 | nice to have | The report never said that a design overheated | It names the rover, the second and the part that would help |
+
+Very large engines also no longer hide behind the panels.
+
+**Recheck of the fixes:** all five fixed, 73 of 73 tests passed, no page errors. Three new "nice to have" points: the hill still looks
+flat (with the camera builder), a rover with the smallest radiator can stall for good (in PLAN.md), and the Fair start note named the
+wrong rover (fixed).
