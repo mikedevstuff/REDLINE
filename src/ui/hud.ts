@@ -95,7 +95,7 @@ export class Hud {
       h('button', {
         class: 'panel read', 'aria-pressed': String(readMode), onclick: () => this.host.toggleRead(),
         tip: '<b>The Read</b><p>Name the site where you expect the enemy to go. If any Karst rover was ordered there, your rovers within 210 m of it shoot 30% more accurately. Karst is making the same guess about you.</p>',
-      }, h('span', null, 'Expect them at'), h('b', { class: orders.read ? 'them' : 'dim' }, orders.read ?? 'choose a site')),
+      }, h('span', null, orders.read ? 'You expect them at' : 'Where will Karst strike?', h('small', null, 'Guess right: 30% better aim there')), h('b', { class: orders.read ? 'them' : 'warn' }, orders.read ?? (readMode ? 'click a site' : 'Guess'))),
       h('button', { class: 'btn go', onclick: () => this.host.execute() }, `Play sol ${this.host.match.turn}`, h('small', null, this.host.enemyLine())));
   }
   refreshCommit(): void {
@@ -235,6 +235,9 @@ export function renderTop(el: HTMLElement, m: MatchState, menu: () => void, view
   seg.style.width = `${Math.abs(off)}%`;
   seg.style.background = lead >= 0 ? 'var(--us)' : 'var(--them)';
   const last = Math.min(m.turn, m.maxTurns);
+  // How close the match is to ending on claim, in words, and louder as it gets near.
+  const ahead = Math.abs(lead), pace = ahead ? Math.max(1, CLAIM_LEAD - ahead) : 0;
+  const state = !ahead ? `level, ${CLAIM_LEAD} ahead wins` : `${lead > 0 ? 'You lead' : 'Karst leads'} by ${ahead}, ${m.winner === null ? `wins in ${pace} more` : 'match over'}`;
   fill(el,
     h('div', { class: 'left' },
       h('span', { class: 'sol' }, `Sol ${last} `, h('small', null, `of ${m.maxTurns}`)),
@@ -248,7 +251,7 @@ export function renderTop(el: HTMLElement, m: MatchState, menu: () => void, view
       h('span', { class: 'v us num' }, String(a.claim)),
       h('div', { class: 'rail' }, seg, h('i', { class: 'mid' })),
       h('span', { class: 'v them num' }, String(b.claim)),
-      h('div', { class: 'rockets' }, h('span', null, `Meridian, rocket ${pct(a.ascent / ASCENT_GOAL)}`), h('span', null, 'claim'), h('span', null, `Karst, rocket ${pct(b.ascent / ASCENT_GOAL)}`))),
+      h('div', { class: 'rockets' }, h('span', null, `Meridian, rocket ${pct(a.ascent / ASCENT_GOAL)}`), h('span', { class: ahead >= CLAIM_LEAD * 0.5 ? (lead > 0 ? 'us' : 'warn') : '' }, state), h('span', null, `Karst, rocket ${pct(b.ascent / ASCENT_GOAL)}`))),
     h('div', { class: 'right' }, h('button', { class: 'iconbtn', 'aria-label': 'Menu', onclick: menu }, svg(ICON.menu))));
 }
 

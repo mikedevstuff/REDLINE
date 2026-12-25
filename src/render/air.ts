@@ -54,7 +54,9 @@ uniform float uHasShade;
 vec2 shadeAt(vec3 p) {
   vec2 uv = p.xz / 1600.0 + 0.5;
   if (uHasShade < 0.5 || uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec2(1.0);
-  return texture2D(uShade, uv).rg;
+  // Baked shade ends at the edge of the map, so fade it out before a straight line shows.
+  vec2 rim = min(uv, 1.0 - uv);
+  return mix(vec2(1.0), texture2D(uShade, uv).rg, smoothstep(0.0, 0.05, min(rim.x, rim.y)));
 }
 `;
 

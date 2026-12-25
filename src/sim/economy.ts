@@ -22,7 +22,7 @@ export const SABATIER_HEAT = 2.87 * 0.7;
 export const HEAT_NEED = 330;
 export const HEAT_STORM = 210;
 export const KWH_PER_PART = 9;
-export const ASCENT_GOAL = 200;
+export const ASCENT_GOAL = 160;
 /** The rocket's cryogenic plumbing only accepts this much methane per sol, kg. */
 export const ASCENT_FLOW = 40;
 export const PANEL_COST = 55;

@@ -37,7 +37,7 @@ export function endingText(reason: string, winner: Side | 'draw'): string {
   }
 }
 
-const WEAPON: Record<string, string> = { cannon: 'autocannon', rail: 'railgun', missile: 'missile', mortar: 'mortar' };
+export const WEAPON: Record<string, string> = { cannon: 'autocannon', rail: 'railgun', missile: 'missile', mortar: 'mortar' };
 /** One line of battle commentary, or null when it is not worth saying. */
 export function eventText(e: BattleEvent, name: (id: string) => string): { text: string; side: Side | null } | null {
   const sideOf = (id: string): Side => (id.startsWith('M') ? 0 : 1);

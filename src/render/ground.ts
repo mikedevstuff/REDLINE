@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CELL, GRID, HALF, Terrain, WORLD, fbm, noise } from '../sim/terrain';
-import { terrainFor } from '../sim/map';
+import { SITES, terrainFor } from '../sim/map';
 import { air, patch } from './air';
 import { rocksFor } from './rocks';
 import { Rng } from '../sim/rng';
@@ -40,6 +40,8 @@ uniform sampler2D uDetail;
 uniform sampler2D uTracks;
 uniform sampler2D uSight;
 uniform float uSightOn;
+uniform sampler2D uLand;
+uniform float uLandOn;
 uniform float uTrackTexel;
 varying float vSoft;
 varying vec3 vUp;
@@ -120,6 +122,21 @@ const GROUND_FINAL = /* glsl */ `
     float amount = mix(0.10, 0.5, uDust) * s * smoothstep(20.0, 160.0, gDist);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.62, 0.36, 0.2) * (0.35 + 0.75 * shade.r), amount);
   }
+  if (uLandOn > 0.001) {
+    // The planning map: quieter ground, with each side's land washed and edged in its color.
+    vec2 land = texture2D(uLand, vWorld.xz / 1600.0 + 0.5).rg;
+    float grey = dot(gl_FragColor.rgb, vec3(0.3, 0.55, 0.15));
+    vec3 calm = mix(gl_FragColor.rgb, vec3(grey) * vec3(1.12, 0.94, 0.80), 0.5) * 0.72;
+    vec2 inside = smoothstep(0.44, 0.56, land);
+    vec2 rimD = abs(land - 0.5) / max(fwidth(land), vec2(1e-4));
+    vec2 rim = 1.0 - smoothstep(0.8, 2.0, rimD);
+    vec2 glow = inside * (1.0 - smoothstep(0.5, 0.95, land));
+    calm = mix(calm, calm * 0.75 + vec3(0.09, 0.16, 0.20), inside.r * 0.55 + glow.r * 0.25);
+    calm = mix(calm, calm * 0.75 + vec3(0.24, 0.085, 0.045), inside.g * 0.55 + glow.g * 0.25);
+    calm = mix(calm, vec3(0.42, 0.66, 0.80), rim.r * 0.75);
+    calm = mix(calm, vec3(0.90, 0.32, 0.17), rim.g * 0.75);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, calm, uLandOn);
+  }
   if (uSightOn > 0.001) {
     vec2 suv = vWorld.xz / 1600.0 + 0.5;
     float see = texture2D(uSight, suv).r;
@@ -151,6 +168,7 @@ export class Ground {
   private stampCount = 0;
   private wiped = false;
   private sight: THREE.DataTexture;
+  private land: THREE.DataTexture;
   private uniforms;
   rockCount: number;
 
@@ -161,12 +179,16 @@ export class Ground {
     });
     this.sight = new THREE.DataTexture(new Uint8Array(128 * 128), 128, 128, THREE.RedFormat);
     this.sight.magFilter = this.sight.minFilter = THREE.LinearFilter;
+    this.land = new THREE.DataTexture(new Uint8Array(128 * 128 * 2), 128, 128, THREE.RGFormat);
+    this.land.magFilter = this.land.minFilter = THREE.LinearFilter;
     this.uniforms = {
       uDetail: { value: detailTexture(256) },
       uTracks: { value: this.tracks.texture },
       uTrackTexel: { value: 1 / TRACK_SIZE },
       uSight: { value: this.sight },
       uSightOn: { value: 0 },
+      uLand: { value: this.land },
+      uLandOn: { value: 0 },
     };
     this.mat = patch(new THREE.MeshLambertMaterial(), {
       key: 'ground', uniforms: this.uniforms,
@@ -350,6 +372,28 @@ export class Ground {
     this.stampCount = 0;
     renderer.setRenderTarget(old);
     renderer.autoClear = auto;
+  }
+
+  /** Washes the ground around each held site in its owner's color. Null turns it off. */
+  showLand(owners: Record<string, 0 | 1 | null> | null) {
+    this.uniforms.uLandOn.value = owners ? 1 : 0;
+    if (!owners) return;
+    const d = this.land.image.data as unknown as Uint8Array, n = 128;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = ((i + 0.5) / n) * WORLD - HALF, z = ((j + 0.5) / n) * WORLD - HALF;
+      // Sites pull on the land around them; the nearest one wins, as far as its reach.
+      const pull = [0, 0, 0];
+      for (const s of SITES) {
+        const o = owners[s.id], p = Math.max(0, 1 - Math.hypot(x - s.x, z - s.z) / 260);
+        const k = o === null ? 2 : o;
+        pull[k] = Math.max(pull[k], p) + 0.35 * Math.min(pull[k], p);
+      }
+      for (const k of [0, 1]) {
+        const v = 0.5 + (pull[k] - Math.max(0.42, pull[1 - k], pull[2] * 0.9)) * 2.2;
+        d[(j * n + i) * 2 + k] = Math.max(0, Math.min(255, v * 255));
+      }
+    }
+    this.land.needsUpdate = true;
   }
 
   /** Shades the ground by what can be seen from a point: the real line of sight the rules use. */

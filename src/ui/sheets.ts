@@ -5,7 +5,8 @@ import { ASCENT_GOAL } from '../sim/economy';
 import { settings, saveSettings } from '../game/settings';
 import type { Quality } from '../render/stage';
 import { fill, h, n0, pct } from './dom';
-import { DIFF_TIP, SIDE_NAME, endingText, orderText } from './words';
+import { DIFF_TIP, SIDE_NAME, WEAPON, endingText, orderText } from './words';
+import { nearestSite } from '../sim/map';
 
 const kv = (k: string, v: string, cls = '') => h('div', { class: 'kv' }, h('span', null, k), h('span', { class: cls }, v));
 
@@ -85,6 +86,31 @@ export function menuSheet(o: { close: () => void; quit: () => void; help: () => 
     h('div', { class: 'foot' }, o.mind ? h('button', { class: 'btn', onclick: o.mind }, "Karst's mind") : null, h('button', { class: 'btn', onclick: o.help }, 'How to play'), h('button', { class: 'btn', onclick: o.quit }, 'Leave match'), h('button', { class: 'btn go', onclick: o.close }, 'Back to it')));
 }
 
+/** Who was lost, where, and to whom. */
+function losses(m: MatchState, r: TurnReport): HTMLElement | null {
+  const name = (id: string) => {
+    const u = m.units.find((x) => x.id === id) ?? r.battle?.units?.find((x) => x.id === id);
+    return u ? (u.fixed ? `${SIDE_NAME[u.side]}'s base gun` : `${id} ${u.design.name}`) : id;
+  };
+  const rows = r.battle.events.flatMap((e) => {
+    if (e.k !== 'kill') return [];
+    const by = m.units.find((x) => x.id === e.from) ?? r.battle?.units?.find((x) => x.id === e.from);
+    const mine = e.to.startsWith('M');
+    return [h('li', null, h('b', { class: mine ? 'us' : 'them' }, name(e.to)), ` destroyed near ${nearestSite(e.x, e.z).site.id} by ${name(e.from)}${by ? `, ${WEAPON[by.design.weapon]}` : ''}`)];
+  });
+  return rows.length ? h('ul', { class: 'losses' }, rows) : null;
+}
+
+/** A plain warning when the match could end on claim within a sol or two. */
+function claimWarning(m: MatchState, r: TurnReport): HTMLElement | null {
+  const lead = m.sides[0].claim - m.sides[1].claim, left = CLAIM_LEAD - Math.abs(lead), swing = Math.max(1, Math.abs(r.claimGain[0] - r.claimGain[1]));
+  if (m.winner !== null || left > swing * 2 || Math.sign(lead) !== Math.sign(r.claimGain[0] - r.claimGain[1])) return null;
+  const sols = Math.ceil(left / swing);
+  return h('p', { class: 'alarm' }, lead < 0
+    ? `Karst wins ${sols <= 1 ? 'next sol' : `in ${sols} sols`} on claim unless you take land back. The Relay is worth 3 a sol, every other site 1.`
+    : `You win ${sols <= 1 ? 'next sol' : `in ${sols} sols`} on claim if you hold what you have.`);
+}
+
 function headline(r: TurnReport): string {
   const took = r.captured.filter((c) => c.side === 0).map((c) => c.site), gone = r.captured.filter((c) => c.side === 1 && c.was === 0).map((c) => c.site);
   const kills = r.lost[1].length, losses = r.lost[0].length;
@@ -103,12 +129,13 @@ export function reportSheet(m: MatchState, r: TurnReport, o: { next: () => void;
   const read = r.readHit[0];
   return sheet(
     h('h1', null, headline(r)),
+    claimWarning(m, r), losses(m, r),
     h('div', { class: 'cols' },
       h('div', null, h('h2', null, `Claim after sol ${r.turn}`),
         kv(SIDE_NAME[0], `${m.sides[0].claim}  (+${r.claimGain[0]})`, 'us'), kv(SIDE_NAME[1], `${m.sides[1].claim}  (+${r.claimGain[1]})`, 'them'),
         kv('Your rocket', pct(m.sides[0].ascent / ASCENT_GOAL)), kv('Their rocket', pct(m.sides[1].ascent / ASCENT_GOAL))),
       h('div', null, h('h2', null, 'Base'),
-        kv('Methane made', `${n0(e.methane)} kg`), kv('Fuelling rovers', `−${n0(e.refuelled)} kg`), e.toAscent ? kv('Into the rocket', `−${n0(e.toAscent)} kg`) : null,
+        kv('Methane made', `${n0(e.methane)} kg`), kv('Fuelling rovers', e.refuelled >= 0.5 ? `−${n0(e.refuelled)} kg` : 'none'), e.toAscent ? kv('Into the rocket', `−${n0(e.toAscent)} kg`) : null,
         kv('Left in the tank', `${n0(m.sides[0].ch4)} kg`), kv('Parts in store', n0(m.sides[0].parts)),
         kv('Workshop', e.built === 'solar' ? 'solar array added' : e.built ? `${e.built} rolled out` : r.orders[0].build ? 'not enough parts' : 'nothing ordered', e.built || !r.orders[0].build ? '' : 'warn')),
       h('div', null, h('h2', null, 'Your read'),

@@ -123,6 +123,7 @@ class App {
     this.field.setRibbons([]);
     this.field.setRings([]);
     this.field.ground.showSight(null);
+    this.field.ground.showLand(null);
     this.sunFor(1, 0.12);
     this.tags.hidden = true;
     const u = rovers(this.match, 0)[0];
@@ -199,9 +200,12 @@ class App {
     this.drawOrders();
   }
 
-  /** From home out to the front line, clear of the side panels. */
+  /** Every site from one base to the other, clear of the side panels. */
   private overview() {
-    return { x: -258, z: 216, yaw: 2.36, pitch: 0.86, dist: 1330 * Math.max(1, 1.7 / this.stage.aspect) };
+    const w = innerWidth, tall = innerHeight, side = w > 900 ? 1 : 0.15;
+    const box = { l: (270 * side + 34) / w, r: 1 - (340 * side + 34) / w, t: 136 / tall, b: 1 - 186 / tall };
+    // Turn the map to whatever slant lets the camera come closest: wide screens like it diagonal.
+    return [0, 0.15, 0.3, 0.45, 0.6].map((turn) => this.rig.fit(SITES, 2.36 + turn, 0.92, box)).sort((a, b) => a.dist - b.dist)[0];
   }
   /** Where the player left the camera while planning, to come back to. */
   private planView: { x: number; z: number; yaw: number; pitch: number; dist: number } | null = null;
@@ -381,6 +385,7 @@ class App {
       rings.push({ x: s.x, z: s.z, r: 58, color: 0xf2eadf, alpha: 0.7 });
     }
     this.field.setRings(rings);
+    this.field.ground.showLand(Object.fromEntries(SITES.map((s) => [s.id, this.match.sites[s.id].owner])));
     for (const s of SITES) {
       this.tags.setNote(s.id, this.match.sites[s.id].wrecked > 0 ? 'sabotaged' : '');
       this.tags.setTip(s.id, siteTip(this.match, s.id));
@@ -435,6 +440,7 @@ class App {
     this.field.setRibbons([]);
     this.field.setRings([]);
     this.field.ground.showSight(null);
+    this.field.ground.showLand(null);
     this.rig.enabled = true;
     this.auto = true;
     this.follow = null;

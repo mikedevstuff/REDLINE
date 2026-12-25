@@ -73,7 +73,7 @@ export class Rig {
     this.onUserMove();
   }
   private zoom(k: number) {
-    this.want.dist = clamp(this.want.dist * k, 26, 1500);
+    this.want.dist = clamp(this.want.dist * k, 26, 3000);
   }
   private slide(dx: number, dy: number) {
     const k = this.want.dist * 0.0011;
@@ -98,6 +98,32 @@ export class Rig {
       this.now.y = this.ground(this.now.x, this.now.z);
     }
   }
+  /** The closest view from this angle that keeps every point inside a box on screen (0..1, y down). */
+  fit(points: { x: number; z: number }[], yaw: number, pitch: number, box: { l: number; r: number; t: number; b: number }) {
+    const fy = Math.tan((this.camera.fov * Math.PI) / 360), fx = fy * this.camera.aspect;
+    const c = Math.cos(pitch), s = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
+    // Screen axes on the ground: right, and away from the camera.
+    const flat = points.map((p) => ({ r: p.x * sy - p.z * cy, f: -(p.x * cy + p.z * sy), y: this.ground(p.x, p.z) }));
+    const x0 = box.l * 2 - 1, x1 = box.r * 2 - 1, y0 = 1 - box.b * 2, y1 = 1 - box.t * 2;
+    let r = 0, f = 0, dist = 1400;
+    for (let i = 0; i < 60; i++) {
+      let a = 9, b = -9, lo = 9, hi = -9;
+      const ty = this.ground(this.groundX(r, f, cy, sy), this.groundZ(r, f, cy, sy)) + 4;
+      for (const p of flat) {
+        const dy = p.y - ty, df = p.f - f, depth = dist + df * c - dy * s;
+        const px = (p.r - r) / (depth * fx), py = (df * s + dy * c) / (depth * fy);
+        a = Math.min(a, px); b = Math.max(b, px); lo = Math.min(lo, py); hi = Math.max(hi, py);
+      }
+      const k = Math.max((b - a) / (x1 - x0), (hi - lo) / (y1 - y0));
+      r += ((a + b) / 2 - (x0 + x1) / 2) * dist * fx * 0.7;
+      f += (((lo + hi) / 2 - (y0 + y1) / 2) * dist * fy * 0.7) / Math.max(0.3, s);
+      dist *= 1 + (k - 1) * 0.6;
+    }
+    return { x: this.groundX(r, f, cy, sy), z: this.groundZ(r, f, cy, sy), yaw, pitch, dist: clamp(dist, 300, 3000) };
+  }
+  private groundX = (r: number, f: number, cy: number, sy: number) => r * sy - f * cy;
+  private groundZ = (r: number, f: number, cy: number, sy: number) => -r * cy - f * sy;
+
   get view() {
     return { ...this.want };
   }
