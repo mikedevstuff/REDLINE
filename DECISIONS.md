@@ -19,6 +19,11 @@ Newest at the bottom of each section. One or two lines each.
 - **The first commander is the built-in AI** until you pick a model, but the title screen says when models are found.
 - **Commanders have a temperament,** chosen by the match seed, so the radio does not always sound the same.
 
+## How it is built
+- **Several agents at once, from 25 December 2026.** The owner asked for a swarm, which replaces the brief's "one reviewer at a
+  time and no other agents". Each builder has its own copy of the project and its own files. Everything is merged, built and
+  tested in one place before it is pushed.
+
 ## Technical
 - **The built game is committed in `dist/`** and the server has no dependencies, so playing needs only Node.js: no
   install or build on a computer whose memory is already full.
