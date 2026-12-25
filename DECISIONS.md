@@ -35,3 +35,6 @@ Newest at the bottom of each section. One or two lines each.
   1,100 to 1,600 tokens instead, by the stand-in's estimate.
 - **Giving up really stops the model.** Closing the page or not waiting drops the connection, so the graphics card is freed.
 - **The local server only answers this computer** unless started with `npm run lan`, and then only to devices with the code.
+- **The rocket needs 160 kg, not 200.** At 200 it almost never flew. In 48 AI matches at 160: claim 20, rout 14,
+  rocket 13, time 1.
+- **Planning camera fits the map to the window.** It tries a few slants and keeps the closest that shows all 15 sites.

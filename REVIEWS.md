@@ -16,3 +16,6 @@ One fresh reviewer after each step. It runs the tests and plays in a real browse
 | 5 | nice to have | The other ways to win rarely happened | The rocket needs 160 kg instead of 200. In 48 AI matches rockets went from 2 wins to 13 |
 
 Also changed because of the "least impressive" note: while planning, the ground is calmer and each side's land is tinted and outlined.
+
+**Recheck of the fixes:** all five fixed, nothing newly broken, no page errors. All 15 sites can be seen and clicked at 1440×900 and 1280×720.
+In the reviewer's own 14 AI matches, 7 ended on claim, 5 by rocket and 2 by rout. No match ended by taking a base, and it did not watch a launch in the browser.
