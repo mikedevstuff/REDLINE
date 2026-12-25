@@ -25,6 +25,9 @@ export const ROLLING = 0.085;
 /** Hottest the coolant may get before power is cut, kelvin. Batteries and magnets cannot take what a piston engine can. */
 export const T_LIMIT = { methane: 500, electric: 348 } as const;
 export const T_AMBIENT = 215;
+/** What the panels see around them: cold sky and cold ground. */
+export const T_SKY = 190;
+export const EMISSIVITY = 0.9;
 
 export type Tread = 'mesh' | 'cleat' | 'paddle';
 export type WeaponId = 'cannon' | 'rail' | 'missile' | 'mortar';
@@ -290,7 +293,7 @@ export function slipFor(force: number, t: Traction): number {
 export function radiated(area: number, tempK: number, speed: number, dust = 0): number {
   const faces = 2 * area * (1 - 0.25 * dust);
   const film = 0.9 + 0.55 * Math.pow(Math.max(0, speed), 0.7);
-  return faces * (0.9 * SIGMA * (tempK ** 4 - 190 ** 4) + film * (tempK - T_AMBIENT));
+  return faces * (EMISSIVITY * SIGMA * (tempK ** 4 - T_SKY ** 4) + film * (tempK - T_AMBIENT));
 }
 
 // ---------------------------------------------------------------- Driving
@@ -326,6 +329,9 @@ export const freshDrive = (spec: Spec): DriveState => ({
 });
 
 const EFF_GEARBOX = 0.93;
+/** Power left once too hot: 38%, then down to 12% if the coolant keeps climbing. The engine really does less work, so it burns and heats less too. */
+export const HOT_POWER = 0.38;
+export const governor = (spec: Spec, s: DriveState) => (s.hot ? lerp(HOT_POWER, 0.12, clamp((s.tempK - spec.tLimit - 6) / 30, 0, 1)) : 1);
 
 /** Most push at the wheels in a gear, N. */
 export function wheelForce(spec: Spec, gear: number, wheelSpeed: number, cold = 0): { force: number; rpm: number } {
@@ -363,7 +369,8 @@ export function driveStep(spec: Spec, s: DriveState, inp: DriveInput, dt: number
   }
   let available = wheelForce(spec, best, wheelV, inp.cold).force;
   if (s.store <= 0) available = 0;
-  if (s.hot) available *= 0.38;
+  const allowed = governor(spec, s);
+  available *= allowed;
 
   const want = clamp((inp.target - s.speed) / 1.1, -3.2, 2.6) * spec.mass + hill + t.drag;
   const engine = clamp(want, 0, available);
@@ -381,17 +388,17 @@ export function driveStep(spec: Spec, s: DriveState, inp: DriveInput, dt: number
   if (engine < available * 0.6 && want > 0) {
     for (let g = d.gears.length - 1; g > best; g--) {
       const f = wheelForce(spec, g, wheelV, inp.cold);
-      if (f.force * 0.85 > engine && f.rpm > spec.redline * 0.25) {
+      if (f.force * allowed * 0.85 > engine && f.rpm > spec.redline * 0.25) {
         best = g;
         bestRpm = f.rpm;
-        available = f.force;
+        available = f.force * allowed;
         break;
       }
     }
   }
   s.gear = best;
   s.rpm = lerp(s.rpm, clamp(bestRpm, spec.idle, spec.redline), 0.5);
-  s.load = available > 0 ? clamp(engine / available, 0, 1) : 0;
+  s.load = available > 0 ? clamp(engine / available, 0, 1) * allowed : 0;
 
   const pt = spec.table[Math.min(spec.table.length - 1, Math.round(s.rpm / 100))];
   const shaft = pt.power * s.load;

@@ -54,6 +54,7 @@ function makeDust(seed: string, turns: number): number[] {
   return out;
 }
 
+export const START_PARTS = 60;
 export function createMatch(setup: MatchSetup): MatchState {
   const maxTurns = setup.maxTurns ?? MAX_TURNS;
   const sites: Record<string, SiteState> = {};
@@ -61,7 +62,7 @@ export function createMatch(setup: MatchSetup): MatchState {
   sites.Halcyon.owner = sites.Coldwell.owner = 0;
   sites.Obsidian.owner = sites.Frostgate.owner = 1;
   const makeSide = (side: Side): SideState => ({
-    ice: 120, ch4: 70, o2: 280, parts: 60, bank: 160, ascent: 0, claim: 0, panels: 0,
+    ice: 120, ch4: 70, o2: 280, parts: START_PARTS, bank: 160, ascent: 0, claim: 0, panels: 0,
     blueprints: (setup.blueprints?.[side] ?? STOCK).map(cloneDesign), nextId: 1, intel: {},
     handicap: setup.handicap?.[side] ?? 1,
   });

@@ -13,19 +13,19 @@ const SPEED_H = 78, GROUND_H = 40, WIDTH = 420;
 
 export function verdict(d: Design, a: Run, b: Run, same: boolean): string {
   if (same) return `This is the stock ${d.name}, so both drive alike: ${a.top === null ? 'neither makes the hill' : `${a.top.toFixed(1)} s to the top`}. Change something and come back.`;
-  const tell = (r: Run) => (r.reached < 5 ? 'never pulled out of the sand' : r.top === null ? `stopped after ${n0(r.reached)} m` : `reached the top in ${r.top.toFixed(1)} s`);
+  const tell = (r: Run) => (r.reached < 5 ? 'never pulled out of the sand' : r.top === null && r.sand !== null ? (r.reached < COURSE.sand + 8 ? 'could not start up the hill' : `stuck ${n0(r.reached - COURSE.sand)} m up the hill`) : r.top === null ? `stopped after ${n0(r.reached)} m` : `reached the top in ${r.top.toFixed(1)} s`);
   const why: string[] = [];
   if (a.reached < 5) why.push('First gear cannot push harder than the sand drags. Try a shorter final drive, more torque or less mass.');
   else {
     if (a.cut) why.push(`It overheated and lost most of its power${b.cut ? ', and so did the stock one' : ''}.`);
     if (a.slipSand > b.slipSand + 0.15) why.push(`Its wheels spun more on the sand, up to ${pct(a.slipSand)} slip.`);
     else if (a.slipSand < b.slipSand - 0.15) why.push(`It dug in cleanly, with ${pct(a.slipSand)} slip at worst against ${pct(b.slipSand)}.`);
-    if (a.crawl > 90 || b.crawl > 90) why.push(a.crawl > 90 ? 'It never got as far as the hill.' : '');
-    else if (a.crawl < b.crawl - 1.5) why.push(`It slowed to ${n0(a.crawl * 3.6)} km/h on the hill, where stock held ${n0(b.crawl * 3.6)}.`);
-    else if (a.crawl > b.crawl + 1.5) why.push(`It held ${n0(a.crawl * 3.6)} km/h on the hill, where stock fell to ${n0(b.crawl * 3.6)}.`);
+    if (a.sand === null) why.push('It never got as far as the hill.');
+    else if (a.climb !== null && b.climb !== null && Math.abs(a.climb - b.climb) > 0.8) why.push(`It climbed at ${n0(a.climb * 3.6)} km/h from a standing start. Stock managed ${n0(b.climb * 3.6)}.`);
+    else if (a.climb === null && b.climb !== null) why.push(`${a.cut ? '' : 'From a standstill it needs more push at the wheels or more grip. '}Stock climbed at ${n0(b.climb * 3.6)} km/h.`);
     if (Math.abs(a.used - b.used) > 0.04) why.push(`It used ${pct(a.used)} of its ${d.drive === 'methane' ? 'tank' : 'battery'}. Stock used ${pct(b.used)}.`);
   }
-  if (!why.filter(Boolean).length) why.push(`Little between them. Yours held ${n0(a.crawl * 3.6)} km/h on the hill, stock ${n0(b.crawl * 3.6)}.`);
+  if (!why.filter(Boolean).length) why.push(`Little between them on the sand or the hill.`);
   return `Yours ${tell(a)}. Stock ${tell(b)}. ${why.filter(Boolean).slice(0, 3).join(' ')}`;
 }
 
@@ -60,10 +60,10 @@ export class ProvingUi {
     this.gMin = Math.min(...g.map((p) => p[1]));
     const at = (pts: [number, number][], x: number) => pts.reduce((a, b) => (Math.abs(b[0] - x) < Math.abs(a[0] - x) ? b : a));
     const graph = chart({
-      width: WIDTH, x: [0, COURSE.length], xTicks: [0, 100, 200, 300], xLabel: 'meters', mark: { x: COURSE.sand, label: 'hill' },
+      width: WIDTH, x: [0, COURSE.length], xTicks: [0, 100, 200, 300], xLabel: 'meters', mark: { x: COURSE.sand, label: 'stop' },
       panes: [
         { title: 'Speed, km/h', height: SPEED_H, max: top, ticks: [0, 20, 40, 60].filter((t) => t < top), unit: '', lines: [{ pts: lines[1], kind: 'stock' }, { pts: lines[0], kind: 'mine' }] },
-        { title: 'The course: loose sand, then a 1 in 3 hill', height: GROUND_H, max: this.gMax, min: this.gMin, ticks: [0, 20].filter((t) => t < this.gMax), unit: '', lines: [{ pts: g, kind: 'ref' }] },
+        { title: 'The course: loose sand, a stop, then a 1 in 3 hill', height: GROUND_H, max: this.gMax, min: this.gMin, ticks: [0, 20].filter((t) => t < this.gMax), unit: '', lines: [{ pts: g, kind: 'ref' }] },
       ],
       idle: 'Solid is yours, dashed is stock.',
       read: (x) => `<b>${n0(x)} m:</b> yours ${lines[0][lines[0].length - 1][0] < x - 4 ? 'stopped' : `${n0(at(lines[0], x)[1])} km/h`}, stock ${lines[1][lines[1].length - 1][0] < x - 4 ? 'stopped' : `${n0(at(lines[1], x)[1])} km/h`}.`,
@@ -108,7 +108,7 @@ export class ProvingUi {
     if (end && !this.done) {
       this.done = true;
       this.say.textContent = verdict(this.design, this.trial.runs[0], this.trial.runs[1], this.same);
-    } else if (!end && !this.say.textContent) this.say.textContent = 'Same start, same sand, same hill, both flat out.';
+    } else if (!end && !this.say.textContent) this.say.textContent = 'Same start, same sand, a stop at the line, then the same hill.';
     const v = new THREE.Vector3();
     units.forEach((u, k) => {
       const lim = T_LIMIT[u.design.drive];
@@ -117,7 +117,7 @@ export class ProvingUi {
         row('Speed', `${n0(u.speed * 3.6)} km/h`), row('Gear', String(u.gear + 1)), row('Shaft', `${n0(u.rpm)} rpm, ${pct(u.load)} load`),
         row('Wheel slip', pct(u.slip), u.slip > 0.3 ? 'warn' : ''), row(u.design.drive === 'methane' ? 'Coolant' : 'Motor', `${n0(u.tempK - 273)} °C of ${lim - 273}`, u.hot ? 'them' : u.tempK > lim - 20 ? 'warn' : ''),
         row(u.design.drive === 'methane' ? 'Methane left' : 'Charge left', u.design.drive === 'methane' ? `${u.store.toFixed(1)} kg` : `${u.store.toFixed(1)} kWh`),
-        h('div', { class: 'cap' }, u.hot ? 'Overheated: power cut to 38%' : u.slip > 0.5 ? 'Digging itself in' : u.slip > 0.3 ? 'Wheels spinning' : u.speed < 0.3 && f.time > 3 && !end ? 'Stuck' : ' '));
+        h('div', { class: 'cap' }, u.hot ? 'Overheated: power cut to 38% or less' : u.slip > 0.5 ? 'Digging itself in' : u.slip > 0.3 ? 'Wheels spinning' : u.speed < 0.3 && f.time > 3 && !end ? 'Stuck' : ' '));
       v.set(u.x, terrainFor(PROVING_SEED).at(u.x, u.z) + 2.9 * ROVER_SCALE, u.z).project(camera);
       this.names[k].style.transform = `translate(${((v.x + 1) / 2) * innerWidth}px, ${((1 - v.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
       this.names[k].style.visibility = v.z < 1 ? '' : 'hidden';

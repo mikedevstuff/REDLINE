@@ -2,7 +2,8 @@
 import { Design, STOCK, TREADS, Tread, WEAPONS, WeaponId, cloneDesign, costOf, knockLimit, massBreakdown, massOf, ottoEfficiency, radiated, redline, shaftPoint, specOf, traction, wheelForce, curve } from '../sim/vehicle';
 import type { PartName } from '../render/rover';
 import type { Tagged } from '../render/garage';
-import { LIMITS, MAX_GEARS, fleetExtra, freeName, isStock } from '../game/workshop';
+import { START_PARTS } from '../sim/game';
+import { LIMITS, MAX_GEARS, fleetExtra, freeName, isStock, startingFleet } from '../game/workshop';
 import { FIRM, Fact, SAND, SLIDER_TIP, factsOf, heatOf, through, warnings } from './facts';
 import { chart, niceTicks } from './chart';
 import { fill, h, n0 } from './dom';
@@ -226,10 +227,10 @@ export class GarageUi {
     }
     if (p === 'power' && d.drive === 'methane') kids.push(h('p', { class: 'dim' }, `Turns up to ${n0(redline(d))} rpm. Knocks above ${knockLimit(d).toFixed(1)} : 1. An ideal engine at ${d.compression} : 1 would turn ${(ottoEfficiency(d.compression) * 100).toFixed(0)}% of its fuel into work. This one manages ${(Math.max(...specOf(d).table.map((q) => q.eff)) * 100).toFixed(0)}% at best.`));
     kids.push(...warnings(d).map((w) => h('p', { class: 'alarm galarm' }, w)));
-    const plain = isStock(d, this.host.slot), extra = fleetExtra(this.host.designs);
+    const plain = isStock(d, this.host.slot), extra = fleetExtra(this.host.designs), go = startingFleet(this.host.designs, START_PARTS);
     kids.push(h('div', { class: 'gfair' },
       this.host.inMatch ? h('p', { class: 'dim' }, 'Changes apply to rovers you build from now on. Those already in the field stay as they are.')
-        : h('p', { class: 'dim', tip: '<b>Fair start</b><p>You start with two rovers from the second slot, one from the first and one from the third. If your designs cost more than the stock four, the difference comes out of your 60 starting parts. If they cost less, you keep it.</p>' }, extra === 0 ? 'You start a match with 60 parts.' : `Your starting four cost ${n0(Math.abs(extra))} parts ${extra > 0 ? 'more' : 'less'} than stock, so you start with ${n0(60 - extra)} parts, not 60.`),
+        : h('p', { class: 'dim', tip: '<b>Fair start</b><p>You start with two rovers from the second slot, one from the first and one from the third. If your designs cost more than the stock four, the difference comes out of your 60 starting parts. If they cost less, you keep it. If 60 parts cannot cover it, the last rover stays behind and you get its cost back.</p>' }, extra === 0 ? 'You start a match with 60 parts.' : go.slots.length < 4 ? h('b', null, `Your starting four cost ${n0(extra)} parts more than stock, and you have 60 to spend. You start with ${['', 'one rover', 'two rovers', 'three rovers'][go.slots.length]} and ${n0(go.parts)} parts.`) : `Your starting four cost ${n0(Math.abs(extra))} parts ${extra > 0 ? 'more' : 'less'} than stock, so you start with ${n0(60 - extra)} parts, not 60.`),
       plain ? null : h('button', { class: 'btn small', onclick: () => {
         Object.assign(d, cloneDesign(this.stock), { name: d.name });
         this.host.changed();

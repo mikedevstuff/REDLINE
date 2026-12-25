@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { runTrial } from '../src/sim/proving';
-import { Design, STOCK, cloneDesign, costOf, specOf, topSpeed, shaftPoint, redline } from '../src/sim/vehicle';
-import { FLEET_SLOTS, LIMITS, cleanName, fleetExtra, freeName, isStock, tidy } from '../src/game/workshop';
+import { Design, STOCK, cloneDesign, costOf, driveStep, freshDrive, specOf, topSpeed, shaftPoint, redline } from '../src/sim/vehicle';
+import { FLEET_SLOTS, LIMITS, cleanName, fleetExtra, freeName, isStock, startingFleet, tidy } from '../src/game/workshop';
 import { FIRM, factsOf, warnings } from '../src/ui/facts';
 import { createMatch } from '../src/sim/game';
 import { Rng } from '../src/sim/rng';
@@ -20,10 +20,27 @@ describe('proving ground', () => {
   it('a small radiator overheats and slows on the hill', () => {
     const hot = run({ radiator: 2 });
     expect(hot.cut).toBe(true);
-    expect(hot.crawl).toBeLessThan(stock.crawl - 3);
+    expect(hot.climb ?? 0).toBeLessThan(stock.climb! - 1);
   });
   it('shorter gearing pulls harder and tall gearing takes longer', () => {
     expect(run({ final: 3.4 }).top ?? 60).toBeGreaterThan(stock.top! + 5);
+  });
+  it('the hill is climbed on push, not on a run-up', () => {
+    const weak = { tireR: 0.75, tireW: 0.6, tread: 'paddle' as const };
+    expect(topSpeed(drover(weak), FIRM, 0.35)).toBe(0);
+    expect(run(weak).climb).toBeNull();
+    for (const d of STOCK) expect(runTrial(d, d).runs[0].climb, d.name).toBeGreaterThan(3);
+  });
+  it('a hot engine makes less power, burns less and settles below the ceiling', () => {
+    const spec = specOf(drover({ radiator: 1 })), s = freshDrive(spec), at: number[] = [];
+    for (let i = 0; i < 1200; i++) {
+      const was = s.hot;
+      driveStep(spec, s, { target: 19, grade: 0.25, soil: FIRM, dust: 0, cold: 0, radiator: 1 }, 0.1);
+      if (i % 100 === 0) at.push(s.store);
+      if (was && s.hot) expect(s.load).toBeLessThanOrEqual(0.381);
+    }
+    expect(s.tempK).toBeLessThan(spec.tLimit + 39);
+    expect(at[9] - at[10]).toBeLessThan((at[0] - at[1]) * 0.7);
   });
   it('compression past the knock limit loses power', () => expect(specOf(drover({ compression: 17 })).peakKw).toBeLessThan(specOf(drover({ compression: 13 })).peakKw));
   it('warns about a rover that cannot leave the sand', () => {
@@ -69,6 +86,15 @@ describe('workshop', () => {
     const all = STOCK.map(cloneDesign);
     expect(freeName('Drover', 0, all)).not.toBe('Drover');
     expect(freeName('Jackal', 0, all)).toBe('Jackal');
+  });
+  it('never starts a match in debt', () => {
+    expect(startingFleet(STOCK, 60)).toEqual({ slots: FLEET_SLOTS, parts: 60 });
+    const dear = STOCK.map((d) => ({ ...cloneDesign(d), armorFront: 90, armorSide: 45, weapon: 'rail' as const })), s = startingFleet(dear, 60);
+    expect(s.slots.length).toBeLessThan(4);
+    expect(s.slots.length).toBeGreaterThan(0);
+    expect(s.parts).toBeGreaterThanOrEqual(0);
+    const spent = s.slots.reduce((a, i) => a + costOf(dear[i]), 0) + s.parts;
+    expect(spent).toBe(60 + FLEET_SLOTS.reduce((a, i) => a + costOf(STOCK[i]), 0));
   });
   it('charges a dearer starting fleet against the starting parts', () => {
     expect(fleetExtra(STOCK)).toBe(0);

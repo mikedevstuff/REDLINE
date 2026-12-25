@@ -11,7 +11,7 @@ import { READ_RADIUS, climbOf, parkingSpot, visionAt } from './sim/battle';
 import { findPath, driveTime, Point } from './sim/path';
 import { PACE } from './sim/battle';
 import { specOf } from './sim/vehicle';
-import { Difficulty, createMatch, emptyOrders, resolveTurn, rovers, viewFor } from './sim/game';
+import { Difficulty, START_PARTS, createMatch, emptyOrders, resolveTurn, rovers, viewFor } from './sim/game';
 import { HANDICAP, builtInPlan } from './game/commander';
 import { recall, saveSettings, settings, store } from './game/settings';
 import { Hud, renderTop, siteTip } from './ui/hud';
@@ -29,11 +29,12 @@ import type { PartName } from './render/rover';
 import { GarageUi } from './ui/garage';
 import { ProvingUi } from './ui/proving';
 import { COURSE, runTrial } from './sim/proving';
-import { FLEET_SLOTS, fleetExtra, isStock, loadDesigns, saveDesigns } from './game/workshop';
+import { LabUi } from './ui/lab';
+import { startingFleet, isStock, loadDesigns, saveDesigns } from './game/workshop';
 import { Design, STOCK, cloneDesign } from './sim/vehicle';
 import { Rng } from './sim/rng';
 
-type Phase = 'title' | 'plan' | 'battle' | 'report' | 'end' | 'garage' | 'drive';
+type Phase = 'title' | 'plan' | 'battle' | 'report' | 'end' | 'garage' | 'drive' | 'lab';
 interface Saved { v: 1; match: MatchState; difficulty: Difficulty; orders: Orders; history: SavedReport[]; memory?: Memory; minds?: MindTurn[] }
 /** History without the bulky recordings. */
 type SavedReport = Omit<TurnReport, 'battle'> & { battle?: TurnReport['battle'] };
@@ -147,7 +148,7 @@ class App {
     void who.look();
     root.append(...titleScreen({
       canContinue: saved?.v === 1 && saved.match.winner === null ? `Continue, sol ${saved.match.turn}` : null,
-      start: () => this.newMatch(), resume: () => this.resume(), help: () => this.openHelp(), quality: (q) => this.setQuality(q), extras: [h('button', { class: 'btn', onclick: () => this.openGarage() }, 'Garage')], options: [who.el],
+      start: () => this.newMatch(), resume: () => this.resume(), help: () => this.openHelp(), quality: (q) => this.setQuality(q), extras: [h('button', { class: 'btn', onclick: () => this.openGarage() }, 'Garage'), h('button', { class: 'btn', onclick: () => this.openLab() }, 'Model Lab')], options: [who.el],
     }));
   }
 
@@ -160,9 +161,10 @@ class App {
   newMatch(seed = Math.random().toString(36).slice(2, 9)): void {
     this.difficulty = settings.difficulty;
     const mine = loadDesigns();
-    this.match = createMatch({ seed, handicap: [1, HANDICAP[this.difficulty]], blueprints: [mine, undefined], fleets: [FLEET_SLOTS.map((i) => mine[i].name), undefined] });
     // Better rovers than stock at the start are paid for, so a fancy fleet is a choice and not a gift.
-    this.match.sides[0].parts -= fleetExtra(mine);
+    const start = startingFleet(mine, START_PARTS);
+    this.match = createMatch({ seed, handicap: [1, HANDICAP[this.difficulty]], blueprints: [mine, undefined], fleets: [start.slots.map((i) => mine[i].name), undefined] });
+    this.match.sides[0].parts = start.parts;
     this.history = [];
     this.memory = newMemory();
     this.minds = [];
@@ -264,10 +266,28 @@ class App {
     }
   }
 
+  // ---------------------------------------------------------------- the Model Lab
+
+  private lab: LabUi | null = null;
+  openLab(): void {
+    this.phase = 'lab';
+    this.clearUi();
+    this.statsBox.remove();
+    this.tags.hidden = true;
+    this.stage.rest(true);
+    this.lab = new LabUi(() => {
+      this.lab = null;
+      this.stage.rest(false);
+      this.title();
+    });
+    root.append(this.lab.root);
+  }
+
   // ---------------------------------------------------------------- the Garage
 
   private garageUi: GarageUi | null = null;
   private proving: ProvingUi | null = null;
+  private climbing = false;
   private shop = { designs: [] as Design[], slot: 1, part: null as PartName | null, open: true, inMatch: false };
 
   /** Opens the Garage over the title or over a sol being planned. */
@@ -350,11 +370,14 @@ class App {
     this.garageUi = null;
     this.phase = 'drive';
     this.clearUi();
-    this.sunFor(1, 0.1);
+    // From an azimuth no ridge blocks, low and across the slope, so the hill shows its shape.
+    this.stage.setSun(COURSE.heading - Math.PI + 0.95, 0.26, 0.06);
+    void this.field.ground.bake();
     this.field.speed = 1;
     this.field.startBattle({ battle: trial.battle } as TurnReport, {});
     this.rig.enabled = true;
-    this.rig.go({ x: COURSE.x, z: COURSE.z, yaw: COURSE.heading + Math.PI + 0.62, pitch: 0.13, dist: 50 }, true);
+    this.rig.go({ x: COURSE.x, z: COURSE.z, yaw: COURSE.heading + Math.PI - 0.62, pitch: 0.13, dist: 50 }, true);
+    this.climbing = false;
     this.proving = new ProvingUi(this.field, trial, d, isStock(d, this.shop.slot), () => {
       this.stage.camera.clearViewOffset();
       this.proving = null;
@@ -684,6 +707,10 @@ class App {
           this.garageUi?.refresh();
         } else this.closeGarage();
       } else if (this.phase === 'drive') this.proving?.leave();
+      else if (this.phase === 'lab') {
+        // A long series should not die to a stray key.
+        if (!this.lab?.running) this.lab?.leave();
+      }
       else if (this.phase !== 'title') this.openMenu();
       return;
     }
@@ -722,6 +749,7 @@ class App {
 
   private frame(now: number): void {
     requestAnimationFrame((t) => this.frame(t));
+    if (this.phase === 'lab') return; // Nothing is drawn, so the model gets the hardware.
     const fps = this.targetFps();
     if (now - this.lastDraw < 1000 / fps - 3) return;
     const gap = now - this.last;
@@ -760,6 +788,12 @@ class App {
     }
     if (this.phase === 'drive') {
       const [a, b] = [...this.field.units.values()], near = a && b && Math.hypot(a.x - b.x, a.z - b.z) < 45;
+      // Behind them over the sand, then side-on for the climb, so the slope reads as a slope.
+      const up = !!a && Math.hypot(a.x - COURSE.x, a.z - COURSE.z) > COURSE.sand - 25;
+      if (up !== this.climbing) {
+        this.climbing = up;
+        this.rig.go(up ? { yaw: COURSE.heading + Math.PI / 2 + 0.55, pitch: 0.1, dist: 62 } : { yaw: COURSE.heading + Math.PI - 0.62, pitch: 0.13, dist: 50 });
+      }
       if (a) this.rig.go({ x: near ? (a.x + b.x) / 2 : a.x, z: near ? (a.z + b.z) / 2 : a.z });
       // Keep the rovers above the panels.
       this.stage.camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.23, innerWidth, innerHeight);

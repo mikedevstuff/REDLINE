@@ -166,6 +166,7 @@ export class GarageView {
     const kind = this.part === 'power' ? JSON.stringify([d.drive, d.bore, d.stroke, d.cylinders, d.compression, d.motorKw]) : this.part === 'gearbox' ? JSON.stringify([d.gears, d.final]) : '';
     if (kind === this.cutKind) return;
     this.cutKind = kind;
+    const had = !!this.cut;
     if (this.cut) {
       this.group.remove(this.cut.group);
       this.cut.dispose();
@@ -177,6 +178,11 @@ export class GarageView {
     this.cut.group.scale.setScalar(k);
     this.cut.group.position.copy(this.cut.mid).multiplyScalar(-k).add(new THREE.Vector3(0, 2.1, 0));
     this.group.add(this.cut.group);
+    // A bigger engine is seen from further back, so it stays between the panels.
+    if (this.want.dist < this.cutDist() || had) this.want.dist = this.cutDist();
+  }
+  private cutDist(): number {
+    return this.cut ? clamp(this.cut.size * CUT_SCALE * 4.1, 8, 60) : 20;
   }
 
   select(part: PartName | null): void {
@@ -187,7 +193,7 @@ export class GarageView {
     this.lookTo.set(...f.at).multiplyScalar(ROVER_SCALE);
     if (this.cut) {
       this.lookTo.set(0, 2.1 * ROVER_SCALE, 0);
-      this.want.dist = clamp(this.cut.size * CUT_SCALE * 4.1, 8, 25);
+      this.want.dist = this.cutDist();
       // The cut face looks along +z.
       this.want.yaw = Math.PI / 2 - 0.38;
       this.want.pitch = 0.16;

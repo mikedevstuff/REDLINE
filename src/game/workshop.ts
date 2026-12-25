@@ -54,4 +54,15 @@ export const saveDesigns = (list: Design[]) => store(KEY, list);
 const sig = (d: Design) => JSON.stringify(tidy({ ...d, name: 'x' }, 0));
 export const isStock = (d: Design, slot: number) => sig(d) === sig(tidy(cloneDesign(STOCK[slot]), slot));
 /** Parts the starting four cost beyond the stock four. Taken from, or added to, the starting stock so matches stay even. */
+/**
+ * The rovers a match starts with. A fleet too dear for the starting parts leaves its last rovers behind and gets
+ * their cost back, so nobody starts in debt. One always goes.
+ */
+export function startingFleet(list: Design[], parts: number): { slots: number[]; parts: number } {
+  const slots = [...FLEET_SLOTS], stock = FLEET_SLOTS.reduce((a, s) => a + costOf(STOCK[s]), 0);
+  const left = () => parts + stock - slots.reduce((a, s) => a + costOf(list[s]), 0);
+  // The second of a pair goes first, then the back of the line.
+  for (const drop of [1, 3, 2]) if (left() < 0) slots.splice(Math.min(drop, slots.length - 1), 1);
+  return { slots, parts: Math.max(0, left()) };
+}
 export const fleetExtra = (list: Design[]) => FLEET_SLOTS.reduce((a, s) => a + costOf(list[s]) - costOf(STOCK[s]), 0);

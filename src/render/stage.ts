@@ -138,7 +138,19 @@ export class Stage {
     this.sun.target.updateMatrixWorld();
   }
 
+  /** Hands the picture's video memory back while nothing is being drawn. `rest(false)` takes it again. */
+  rest(on: boolean): void {
+    this.resting = on;
+    this.renderer.domElement.style.visibility = on ? 'hidden' : '';
+    if (!on) return this.resize();
+    this.renderer.setSize(8, 8, false);
+    this.allocate();
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+  }
+  private resting = false;
   resize(): void {
+    if (this.resting) return;
     const w = Math.max(320, window.innerWidth), h = Math.max(240, window.innerHeight);
     this.cssW = w;
     this.cssH = h;

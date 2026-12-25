@@ -101,6 +101,20 @@ function losses(m: MatchState, r: TurnReport): HTMLElement | null {
   return rows.length ? h('ul', { class: 'losses' }, rows) : null;
 }
 
+/** What the player's own designs got wrong this sol, so the Garage and the battle join up. */
+function strain(r: TurnReport): HTMLElement | null {
+  const first = (k: 'overheat' | 'dry' | 'bogged') => {
+    const seen = new Map<string, number>();
+    for (const e of r.battle.events) if (e.k === k && e.unit.startsWith('M') && !seen.has(e.unit)) seen.set(e.unit, e.t);
+    return [...seen].map(([id, t]) => `${id} at ${Math.max(1, Math.round(t))} s`);
+  };
+  const hot = first('overheat'), dry = first('dry'), stuck = first('bogged');
+  const say = [hot.length ? `Overheated and lost power: ${hot.join(', ')}.` : '', dry.length ? `Ran out of fuel: ${dry.join(', ')}.` : '', stuck.length ? `Wheels dug into sand: ${stuck.join(', ')}.` : ''].filter(Boolean);
+  if (!say.length) return null;
+  const fix = [hot.length ? 'bigger radiators' : '', dry.length ? 'more fuel' : '', stuck.length ? 'wider tires' : ''].filter(Boolean).join(' or ');
+  return h('p', { class: 'strain' }, say.join(' '), h('span', { class: 'dim' }, ` The Garage can fit ${fix}.`));
+}
+
 /** A plain warning when the match could end on claim within a sol or two. */
 function claimWarning(m: MatchState, r: TurnReport): HTMLElement | null {
   const lead = m.sides[0].claim - m.sides[1].claim, left = CLAIM_LEAD - Math.abs(lead), swing = Math.max(1, Math.abs(r.claimGain[0] - r.claimGain[1]));
@@ -129,7 +143,7 @@ export function reportSheet(m: MatchState, r: TurnReport, o: { next: () => void;
   const read = r.readHit[0];
   return sheet(
     h('h1', null, headline(r)),
-    claimWarning(m, r), losses(m, r),
+    claimWarning(m, r), losses(m, r), strain(r),
     h('div', { class: 'cols' },
       h('div', null, h('h2', null, `Claim after sol ${r.turn}`),
         kv(SIDE_NAME[0], `${m.sides[0].claim}  (+${r.claimGain[0]})`, 'us'), kv(SIDE_NAME[1], `${m.sides[1].claim}  (+${r.claimGain[1]})`, 'them'),

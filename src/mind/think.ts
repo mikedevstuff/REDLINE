@@ -37,6 +37,8 @@ export interface MindTurn {
   tps: number;
   ms: number;
   error: string;
+  /** What kind of trouble the last call ran into, if it failed. */
+  fault?: ModelError['kind'];
   brief: string;
   reply: string;
 }
@@ -101,11 +103,13 @@ export async function think(o: ThinkOptions): Promise<MindTurn> {
         });
       } catch (e) {
         out.tokens += heard; // Written, but never finished.
+        out.fault = e instanceof ModelError ? e.kind : 'error';
         out.error = o.signal?.aborted ? moved() : e instanceof Error ? e.message : String(e);
         // No point asking again when nobody is there, time is up, or the player has moved on.
         if (e instanceof ModelError && e.kind !== 'error') break;
         continue;
       }
+      out.fault = undefined;
       out.tokens += a.tokens;
       out.promptTokens = a.promptTokens || out.promptTokens;
       speed += a.tps * a.tokens;
