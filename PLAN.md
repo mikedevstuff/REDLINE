@@ -12,7 +12,8 @@ A new session should read CLAUDE.md (the brief), this file, then DECISIONS.md.
 
 ## Under way: several agents at once (see DECISIONS.md)
 Builders work on local branches `swarm/sound`, `camera`, `guide`, `looks`, `mind`, `balance` and `docs`. The lead merges each one here,
-rebuilds `dist/` and runs the tests before pushing. If this machine is lost, unmerged branches are lost with it and need redoing.
+rebuilds `dist/` and runs the tests before pushing. `wip/swarm.bundle` is a safety copy of their unfinished work. To get the branches back:
+`git fetch wip/swarm.bundle 'refs/wip/*:refs/heads/swarm/*'`. Delete the `wip` folder once everything is merged.
 
 ## Known leftovers
 - A rover with the smallest radiator (1 m²) can overheat and never recover, because slowing down also loses its cooling air. It takes
@@ -80,6 +81,15 @@ A gaming laptop with an RTX 5080 (16 GB) and built-in Intel graphics, in Chrome 
 **Chrome drew the game on the built-in Intel graphics, not on the RTX card.** The RTX card's memory use changed by 4 MB at most, so
 on a laptop like this a model has the whole card. The page opened in about a second. No model was running, so playing while a real
 model thinks is still not measured.
+
+## First match against a real local model (25 Dec 2026)
+Qwen4 35B A3B in Basalt (port 8080, treated as llama.cpp), RTX 5080 laptop, `node tools/measure.mjs --model llamacpp:qwen4`, seed alpha.
+Basalt needed no changes to the game. One match against a scripted player, so this shows that it works, not how strong the model is.
+- All 12 sols answered at the first try, in 0.7 to 1.1 s, at 289 to 414 tokens per second. 0 of 87 checked orders were refused.
+- The brief took 1,375 to 1,694 tokens. The card was at 15.0 of 16.3 GB. Battles stayed at 60 frames a second, no page errors.
+- 7 of 12 predictions were right. It lost on claim, 56 to 100, to a player who only repeats fixed orders.
+- **To fix: "hold" with a site is silently read as "stay where you are".** On sol 1 it wrote `K4 hold Frostgate` and K4 never left the base.
+- **To fix: its radio is dull.** Nearly every line is "quiet day, nothing to report", probably because the brief asks it to give nothing away.
 
 ## Biggest technical risks
 1. **Small models give bad orders.** Mitigation: short briefing listing legal choices, JSON schema, tolerant
