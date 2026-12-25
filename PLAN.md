@@ -15,6 +15,9 @@ Builders work on local branches `swarm/sound`, `camera`, `guide`, `looks`, `mind
 rebuilds `dist/` and runs the tests before pushing. `wip/swarm.bundle` is a safety copy of their unfinished work. To get the branches back:
 `git fetch wip/swarm.bundle 'refs/wip/*:refs/heads/swarm/*'`. Delete the `wip` folder once everything is merged.
 
+**Stopped by the owner on 25 Dec 2026.** No builder is running and none of their branches is merged. The Model Lab review, the first-time
+playtest and the security and performance checks were cut off before they reported, so they need running again.
+
 ## Known leftovers
 - A rover with the smallest radiator (1 m²) can overheat and never recover, because slowing down also loses its cooling air. It takes
   longer than one battle, and 2 m² and up are fine.
